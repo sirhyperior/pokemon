@@ -1,0 +1,17 @@
+{
+  "name": "route-201",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "node scripts/build.mjs",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test",
+    "test:browser": "node scripts/verify-browser.mjs"
+  },
+  "devDependencies": {
+    "vite": "^7.3.0"
+  }
+}
+

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.tools/
+__pycache__/
+*.nds
+public/assets/platinum/
+index.html
+local/
+src/ko.json
+src/ko-font.json

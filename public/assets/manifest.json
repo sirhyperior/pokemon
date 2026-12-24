@@ -1,0 +1,39 @@
+{
+  "graphics": {
+    "route": "platinum/route.png",
+    "canopy": "platinum/canopy.png",
+    "actor.player": "platinum/actor.player.png",
+    "actor.youngster": "platinum/actor.youngster.png",
+    "trainer.front": "platinum/trainer.front.png",
+    "trainer.back": "platinum/trainer.back.png",
+    "creature.turtwig.front": "platinum/creature.turtwig.front.png",
+    "creature.turtwig.back": "platinum/creature.turtwig.back.png",
+    "creature.chimchar.front": "platinum/creature.chimchar.front.png",
+    "creature.chimchar.back": "platinum/creature.chimchar.back.png",
+    "creature.starly.front": "platinum/creature.starly.front.png",
+    "creature.starly.back": "platinum/creature.starly.back.png",
+    "creature.shinx.front": "platinum/creature.shinx.front.png",
+    "creature.shinx.back": "platinum/creature.shinx.back.png",
+    "dialogue": "platinum/dialogue.png",
+    "arena": "platinum/arena.png",
+    "hud.rival": "platinum/hud.rival.png",
+    "hud.player": "platinum/hud.player.png",
+    "koFont": "platinum/koFont.png",
+    "koLarge": "platinum/koLarge.png"
+  },
+  "audio": {
+    "route": "platinum/route.ogg",
+    "battle": "platinum/battle.ogg",
+    "victory": "platinum/victory.ogg",
+    "cursor": "platinum/cursor.wav",
+    "confirm": "platinum/confirm.wav",
+    "hit": "platinum/hit.wav",
+    "weak": "platinum/weak.wav",
+    "strong": "platinum/strong.wav",
+    "faint": "platinum/faint.wav",
+    "turtwig": "platinum/turtwig.wav",
+    "chimchar": "platinum/chimchar.wav",
+    "starly": "platinum/starly.wav",
+    "shinx": "platinum/shinx.wav"
+  }
+}
