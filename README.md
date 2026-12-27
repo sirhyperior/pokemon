@@ -1,80 +1,139 @@
-# Pokémon Platinum · Route 201 prototype
+# 포켓몬스터Pt 기라티나 · 포켓몬리그
 
-Double-click **index.html** in Chrome or Edge. It embeds the game and the selected assets and works offline. The original .nds file is only needed if you want to repeat the import.
+**index.html**을 더블 클릭하면 크롬이나 엣지에서 바로 실행됩니다. 게임에 필요한 그림과 소리, 한글 글꼴은 파일 안에 들어 있습니다. 인터넷 연결이나 별도 서버, 원본 카트리지 파일 없이도 플레이할 수 있습니다.
 
-## Play
+## 조작 방법
 
-Walk **four steps north** or hold **W** until the Youngster blocks you. Release the movement key and press **E**. Approach from any side if you explore first.
+로비에서 2,000코인으로 도구를 준비하고 위쪽 문으로 가세요. **도전한다**를 선택하면 로비로 돌아올 수 없습니다. 사천왕을 한 명씩 이긴 뒤 챔피언에게 도전하세요.
 
-- WASD and arrow keys move or select. Move south over a short ledge to jump down.
-- E interacts, reveals text, advances a page or confirms. Release the key before confirming again. Battle animations advance automatically.
-- Esc dismisses the challenge or leaves an optional menu. A forced replacement must be completed.
-- Sound starts after a keypress. Click the sound button to mute or unmute.
-- Pick FIGHT, POKéMON, BAG or RUN with the keys or the mouse. A voluntary switch costs a turn. A replacement after a knockout is free.
-- Finish either result and press E again on the route for a full-health rematch.
+| 키 | 동작 |
+| --- | --- |
+| WASD 또는 방향키 | 이동, 방향 전환, 메뉴 선택 |
+| E | 대화, 결정, 대사 표시, 이동 연출 건너뛰기 |
+| Esc | 취소, 이전 메뉴로 돌아가기 |
+| Q | 로비에서 상점 열기 |
+| B | 필드나 배틀 명령 선택 중 가방 열기 |
 
-## Make a Pokémon or move
+오른쪽 상점을 바라보고 E를 눌러도 됩니다. 첫 입력 후 소리가 재생됩니다. 상단 버튼으로 소리와 배틀 화면 배치를 바꿀 수 있습니다.
 
-On the route, open **Edit teams** and select one of the four slots. Slot 1 leads. Set the name, one or two types, level, HP, Attack, Defense, Speed and two damaging moves. Each move has a name, type, power, accuracy percentage and PP. Choose **Save slot** before changing slots. **Restore slot** returns the selected Pokémon, moves and image to their defaults.
+불꽃숭이와 모부기로 시작합니다. 한 번에 한 마리씩 내보내며 각자 기술을 네 개까지 사용할 수 있습니다. 승리하면 남은 HP, PP와 도구가 다음 방으로 이어집니다. 패배하면 로비에서 새로 시작합니다. 전당등록 후에도 다시 도전할 수 있습니다. 새로고침하면 진행 상황이 초기화됩니다.
 
-An optional PNG replaces the visible side of that Pokémon. Use a transparent 80 × 80 image or a 160 × 80 sheet with two 80 × 80 frames. Your team uses the back view. Tristan's uses the front. The original slot's cry is retained. Keep each image under 256 KB.
+현재 파티와 트레이너는 `src/leagueData.js`에서 편집합니다. [개발 현황과 다음 작업](PROJECT_STATUS.md) 및 [포켓몬·기술·장소·트레이너 제작 안내](CUSTOM_CONTENT_GUIDE.md)를 참고하세요.
 
-Edits use browser local storage. Moving the HTML file, switching browser profiles or changing from the file to Vite may give you a separate set of edits. If storage is unavailable the editor works for that session. For permanent changes to the defaults edit **src/data.js** and rebuild. The species, moves, team order, trainer, dialogue, type chart and walking speed are there. **src/battle.js** contains turn resolution. The local editor never modifies your cartridge image or the HTML file.
+리그의 한국어판 비교 자료는 [리그 비교 화면](local/league-comparison.html)에서 볼 수 있습니다. 아래의 201번도로 자료와 수치는 이전 체험판의 개발 기록입니다.
 
-## What comes from the supplied file
+## 한국어판 대사와 글꼴
 
-This is a short browser encounter, with no ROM execution, save loading, wild encounters, shops, story or map transitions. The 256 × 192 Canvas uses a single screen. A new browser engine handles movement and turns. The two teams, levels, stats, trainer placement and moves were chosen for the sample. Damage uses one offensive and one defensive stat, speed, accuracy, same-type bonus, type matchups and a random factor. Status moves, abilities, priority and critical hits are outside this prototype.
+제공된 한국어판 카트리지 파일(CPUK)의 **msgdata/pl_msg.narc**에서 메시지 714개 묶음, 총 43,276개 항목을 읽었습니다. **local/ko/messages.json**에서 묶음 번호와 항목 번호로 찾을 수 있습니다. 일부 항목은 원작의 외국어 도감 설명입니다. 꺾쇠 안의 값은 이름 등 게임 도중 채우는 변수와 제어 명령입니다. 세로줄과 물결표는 페이지 대기 및 줄 넘김 표시입니다. 일부 특수 아이콘은 대괄호에 원본 번호로 표시합니다.
 
-| Material | Source in the supplied US Rev 1 file | Browser treatment |
-| --- | --- | --- |
-| Route 201 | land_data members 5 and 6, map_tex_set 6 | Terrain quads, UVs and texture palettes projected to a fixed 1024 × 448 map. A separate canopy layer covers actors. The original collision data becomes src/route.json. # blocks, L is a southward ledge, . and : are walkable. |
-| Lucas and Youngster | mmodel 90 and 3, trbgra and trfgra | Idle and walking frames, back and front trainer portraits. |
-| Pokémon | pl_pokegra 387, 390, 396 and 403 | Front and back frames decoded at native size. The browser handles movement and hit animations. |
-| Text and dialogue | pl_font 0 and 2, pl_winframe 2 and palette 26, pl_msg 617 entries 12 and 13 | Bitmap glyphs and spacing, assembled frame, Tristan's opening and defeat lines. The other prompts and timing are adapted. |
-| Battle | pl_batt_bg 3 and 172, pl_batt_obj 133, 134, 188 and 191 | Composited background and platforms, HP frames with runtime colors approximated. Commands and party selection are single-screen overlays. |
-| Music | pl_sound_data.sdat sequences ROAD_A_D, BA_TRAIN and WINTRAIN | Local OptimePlayer playback renders, encoded as stereo Ogg with loop starts in src/loops.json. Sequence playback can differ from hardware. The converter skips the unsupported E3 parameter. |
-| Effects | SE_DP_SELECT, DECIDE, KOUKA_L/M/H, POKE_DEAD3 | Converted to WAV. Selection and timing are handled by the browser. |
-| Cries | Wave archives 387, 390, 396 and 403 | Original PCM samples converted to WAV at their stored sample rates. |
+| 내용 | 한국어판 출처 |
+| --- | --- |
+| 반바지 꼬마 용태 | 613번 묶음 2번, 612번 묶음 1번 |
+| 첫 대결, 패배, 재대결 대사 | 611번 묶음 12번, 13번, 15번. 트레이너 대사표에서 용태에 해당하는 항목을 읽습니다. |
+| 광휘와 201번도로 | 548번 묶음 0번, 428번 묶음 16번 |
+| 포켓몬, 타입, 기술 이름 | 408번, 617번, 637번 묶음 |
+| 기술별 공격 문구 | 0번 묶음의 아군 및 상대 전용 문장 |
+| 승부 시작, 교체, 효과, 쓰러짐, 승패, 도망 제한 | 367번 묶음 |
+| 한글 글꼴 | graphic/pl_font.narc의 0번과 2번 |
 
-The active manifest is **public/assets/manifest.json**. The files it references are in **public/assets/platinum/**. No external game art or music is fetched. Legacy placeholder audio in public/assets/audio is unused. Missing art can fall back to basic graphics or text, and missing audio plays silently.
+게임에서 쓰는 항목은 **src/ko.json**에 있습니다. **src/korean.js**가 한국어판 변수에 이름을 넣고 받침에 맞게 조사를 붙입니다. 직접 만든 기술은 원작의 공격 문장에 새 기술 이름을 넣습니다. 글꼴에 없는 한글은 브라우저 글꼴로 표시합니다. 화면 밖의 조작 안내, 파티 편집기, 오류 안내는 체험판용으로 작성했습니다.
 
-## Develop
+## 이전 201번도로 체험판의 구현 범위
 
-Run these commands in the project directory with Node and npm installed.
+이 체험판은 201번도로의 일부와 트레이너 한 명의 배틀을 다룹니다. 전체 스토리, 다른 지역으로의 이동, 야생 포켓몬, 원작 저장 파일 호환 기능은 포함하지 않습니다. 기본값은 낮 배경의 256 × 192 화면 하나에 메뉴를 겹쳐 표시하는 방식입니다. 상단의 **두 화면** 버튼을 누르면 배틀 중 한국어판을 기록한 시각에 맞춘 밤 배경과 별도의 256 × 192 아래 화면이 표시됩니다. 필드와 파티 편집기는 기존 구성을 유지합니다. 가방은 비어 있어 도구를 사용할 수 없습니다. 원작의 도구 사용 제한 문구(367번 묶음 593번)를 사용합니다.
 
-```sh
+필드 지형과 캐릭터는 처음 제공된 미국판(CPUE Rev 1)의 자료를 사용합니다. 지형은 land_data 5번과 6번을 고정 시점으로 투영했습니다. 두 카트리지의 pl_sound_data.sdat 파일 내용이 일치하는 것을 확인했습니다. 음악은 카트리지의 원래 시퀀스를 [OptimePlayer](https://github.com/Powerlated/OptimePlayer/tree/040549d7b0e8513c6157ce22d6aa3b09a7bc947c)로 재생해 Ogg로 변환했습니다. 변환기가 지원하지 않는 E3 값은 건너뜁니다. 카메라, 애니메이션, 소리 재생과 전투 계산은 실제 기기와 다를 수 있습니다. 이 체험판에서는 물리와 특수 능력치를 구분하지 않습니다.
+
+## 한국어판 배틀 연출
+
+체험판은 약 59.826Hz 기준으로 시간을 계산합니다. 보통 속도에서는 글자를 4프레임마다 한 자씩 표시합니다. 배틀 대사의 첫 줄 끝과 둘째 줄 첫 글자 사이에는 7프레임이 걸립니다. E로 현재 줄을 완성해도 몬스터볼을 던지거나 기술이 적중하는 연출은 끝까지 재생합니다. 공격이 빗나가면 타격 연출은 생략합니다. HP가 20% 이하인 동안에는 경고음이 울립니다.
+
+| 원본 자료 | 사용한 내용 |
+| --- | --- |
+| graphic/field_encounteffect.narc | 화면을 가르는 몬스터볼 |
+| battle/graphic/pl_batt_bg.narc, resource/kor/battle_graphic/pl_batt_obj.narc | 낮과 밤의 가로 512픽셀 배경과 길 위의 발판, HP 창, 볼, 파티 표시, 선택 커서, 버튼과 타입 표시 |
+| poketool/trgra, poketool/pokegra, poketool/icongra | 광휘의 던지기 동작, 트레이너와 포켓몬 그림, 높이, 파티 아이콘 |
+| poketool/poke_edit/pl_poke_data.narc, pokeanime/pl_poke_anm.narc | 포켓몬별 그림 순서와 표시 시간, 울음소리 지연, 등장 시 변형 값 |
+| graphic/pl_font.narc, graphic/pl_winframe.narc, 오버레이 16 | HP 숫자와 레벨, 대화 진행 화살표, HP 게이지 타일 |
+| wazaeffect/we.arc, wazaeffect/effectdata | 기본 기술 6개와 발버둥의 입자 그림, 효과음 번호와 반복 횟수, 볼에서 나오는 빛 |
+| data/sound/pl_sound_data.sdat | 기술별 소리, 던지기와 회수, 파티 표시, 메뉴 이동 및 HP 경고음 |
+
+프레임 처리 방식은 [pokeplatinum의 배틀 표시 코드](https://github.com/pret/pokeplatinum/blob/main/src/battle/battle_display.c)와 [문자 출력 코드](https://github.com/pret/pokeplatinum/blob/main/src/render_text.c)를 참고했습니다. 카트리지에서 읽은 그림과 수치를 캔버스에서 재생합니다. 입자 궤적과 색 변화, 일부 대기 시간, 음량과 좌우 위치는 브라우저용으로 조정했습니다. 원작의 아래 화면 버튼은 한 화면에 맞게 줄였습니다. 파티 선택은 2칸으로 구성하고 성별 표시는 수컷으로 고정했습니다. 한국어판의 특정 승부를 DeSmuME에서 실행해 비교했습니다. 실제 기기에서 재생한 결과는 확인하지 않았습니다.
+
+편집한 기술의 타입이 그대로면 같은 칸의 기존 연출을 씁니다. 타입을 바꾸면 풀, 불꽃, 비행, 전기 타입에 따라 연출을 선택하고 그 외에는 몸통박치기를 사용합니다. **src/battleTiming.js**에서 시점과 소리, **src/effects.js**에서 움직임과 입자를 수정할 수 있습니다. **src/battle-assets.json**은 추출할 때 새로 만듭니다.
+
+## 이전 201번도로 배틀과 한국어판의 프레임별 비교
+
+[비교 화면](local/comparison/index.html)을 엽니다. **시작**을 누르면 대화 직후부터 볼 수 있습니다. 화살표 키로 한 프레임씩 이동하고 스페이스 바를 눌러 재생하거나 멈춥니다. **차이 표시**는 다른 픽셀을 분홍색으로 표시합니다. 소리 목록에서 한국어판과 브라우저의 녹음 중 하나를 선택합니다. 비교 화면을 옮길 때는 `local/comparison` 폴더 전체를 복사하세요.
+
+- 제공한 한국어판(CPUK)을 DeSmuME 코어에서 실행했습니다. 202번도로의 용태와 만나는 밤 장면으로, 양쪽에 포켓몬이 한 마리씩 있습니다. 브라우저는 201번도로의 기본 파티 두 마리씩을 그대로 사용합니다.
+- 대화 종료를 0번으로 정했습니다. 225번에 전투 배경이 나타나고 487번에 용태가, 621번에 광휘가 포켓몬을 내보내기 시작합니다. 835번에 행동을 묻고 839~846번에 아래 화면의 버튼이 들어옵니다. 대사나 연출을 넘기면 달라집니다.
+- 950번에서 싸운다 입력을 맞추면서 원작에서 기다린 구간 일부를 생략했습니다. 1026번에 양쪽 모두 몸통박치기를 선택합니다. 첫 구간은 첫 턴까지 1,550프레임입니다. [승리 장면](local/comparison/victory/index.html)은 승리 메시지부터 250프레임을 별도로 비교합니다. 용태가 화면으로 돌아오고 154번 프레임부터 패배 대사가 나옵니다. 매 프레임 각 화면의 RGB 차이를 49,152픽셀 전체에서 셉니다. 레벨, 체력, 메뉴, 파티 차이도 포함합니다.
+- 두 화면 모드의 브라우저는 독립적으로 진행됩니다. 고정 시간 간격과 고정 난수를 사용해 캔버스와 Web Audio 출력을 기록했습니다. 게임에서는 실제 입력과 턴 계산을 사용합니다. 원작과 다른 팀 구성, 브라우저 주사율, 소리 장치 지연, 이펙트와 아이콘 차이가 남습니다.
+- 회전하는 볼, 배경 섬광, 광휘의 투구, 찌르꼬 앞모습과 모부기 뒷모습의 등장 및 몸통박치기 타격은 원작 기록에서 레이어를 추출했습니다. 다른 포켓몬과 기술에는 데이터로 구성한 연출을 사용합니다. 체력과 대사, 교체, 메뉴와 편집 기능은 실시간으로 동작합니다.
+
+### 비교 결과
+
+| 비교 구간 | 위 화면의 다른 픽셀 비율 | 아래 화면의 다른 픽셀 비율 |
+| --- | ---: | ---: |
+| 대화 종료부터 첫 턴까지 1,550프레임 | 6.983% | 0.801% |
+| 위 구간 중 배틀 배경이 나타난 225번부터 마지막까지 | 1.619% | 0.937% |
+| 승리 후 250프레임 | 0.423% | 0% |
+
+승리 구간에서 매 프레임 차이가 난 208픽셀은 모두 플레이어의 상태창 안에 있습니다. 첫 구간에 기록한 전체 소리의 평균 레벨은 한국어판 −14.33 dBFS RMS, 브라우저 −14.29 dBFS RMS였습니다. 승리 구간은 각각 −16.30, −18.92 dBFS RMS로 음악의 시작 위치와 음량이 다릅니다. 두 녹음은 샘플 단위로 일치하지 않습니다.
+
+### 리그 비교 다시 만들기
+
+아래의 빌드와 브라우저 검사를 마친 뒤 기존 DeSmuME 캡처가 있는 환경에서 실행하세요. 파일은 로컬에 보관합니다.
+
+```powershell
+$env:PYTHONPATH = '.tools;scripts'
+python scripts/compare-league.py
+```
+
+## 개발 및 확인
+
+프로젝트 폴더에서 명령을 실행합니다. PowerShell에서 npm.ps1 실행이 차단되면 npm 대신 npm.cmd를 사용하세요.
+
+```powershell
 npm install
 npm run dev
 npm test
 npm run build
+npm run test:browser
 npm run preview
 ```
 
-After building, run **npm run test:browser** for the full encounter and editor checks in a temporary Chrome profile. The default path is the Windows Chrome installation. Set CHROME_PATH for another location. The test starts a temporary Vite server on port 5187 and leaves screenshots in its temporary folder.
+개발 서버는 `/`에서 `src/league.html.template`와 최신 소스 코드를 사용합니다. 빌드하면 **index.html**과 **dist/index.html**을 같은 내용으로 덮어씁니다. 브라우저 검사는 빌드 후 실행하세요. 크롬이 기본 경로 밖에 있으면 CHROME_PATH를 지정하세요.
 
-Vite serves **game.html** and **src/** for development. Building replaces **index.html** and **dist/index.html** with identical self-contained copies. Changes to the source or manifest require a rebuild for the standalone file.
+- **src/league.js**에서 리그 진행과 상점, 가방을 처리합니다.
+- **src/battle.js**에서 턴을 처리하고 **src/main.js**에서 입력과 장면 전환을 처리합니다.
+- **src/render.js**와 **src/leaguePresentation.js**에서 화면을 그립니다.
+- **public/assets/manifest.json**과 **public/assets/league/manifest.json**에서 그림과 소리의 상대 경로를 설정합니다.
 
-To change individual assets, put replacements under public/assets and update the corresponding manifest paths. Keep the current image dimensions. Walker sheets are 128 × 96 with 32 × 32 cells, columns down/left/right/up, rows idle/step 1/step 2. The two font sheets use 16 × 16 cells and src/metrics.json. Set replacement music loop starts in seconds in src/loops.json.
+## 자료 다시 추출하기
 
-## Optional local reimport
+현재 빌드는 추출을 마쳤습니다. 아래 명령은 기본 자료용이며 리그 전용 자료와 DeSmuME 캡처도 있어야 빌드할 수 있습니다. [리그 자료 준비 방법](CUSTOM_CONTENT_GUIDE.md#build-and-check-the-league)을 참고하세요. 재추출하면 생성된 파일을 덮어쓰므로 직접 수정한 내용은 먼저 보관하세요. 카트리지 파일과 추출물, 빌드 결과물은 로컬에 보관하세요.
 
-The project already has the converted assets. Rerunning import replaces the manifest, route grid, font metrics, loop markers and extracted files. Preserve any manual edits to those files first. The importer targets the supplied US Rev 1 layout.
+한국어 대사와 글꼴, 배틀 자료를 다시 추출하려면 프로젝트에 설치된 도구로 다음 명령을 실행합니다. 경로를 실제 파일 위치에 맞게 바꾸세요.
 
-PowerShell setup for a fresh tools directory uses Python with Pillow, NumPy, ndspy and SoundFile, plus the pinned JavaScript version of [OptimePlayer](https://github.com/Powerlated/OptimePlayer/tree/040549d7b0e8513c6157ce22d6aa3b09a7bc947c).
+```powershell
+$env:PYTHONPATH = '.tools'
+python scripts/korean.py 'C:\경로\한국어판.nds'
+python scripts/import-battle.py 'C:\경로\한국어판.nds'
+npm test
+npm run build
+```
+
+새 환경에서 도구와 그림, 소리까지 다시 준비한다면 아래 순서로 실행합니다. 미국판 자료를 먼저 변환하고 한국어판 대사와 글꼴, 배틀 자료를 차례대로 적용합니다.
 
 ```powershell
 python -m pip install --target .tools pillow numpy ndspy==4.2.0 soundfile typing_extensions
 git clone https://github.com/Powerlated/OptimePlayer.git .tools/optime
 git -C .tools/optime checkout 040549d7b0e8513c6157ce22d6aa3b09a7bc947c
-```
-
-With tools installed, run the following from the project root using your local path.
-
-```powershell
 $env:PYTHONPATH = '.tools'
-python scripts/import-platinum.py 'C:\path\to\your-cartridge.nds'
+python scripts/import-platinum.py 'C:\경로\미국판.nds'
+python scripts/korean.py 'C:\경로\한국어판.nds'
+python scripts/import-battle.py 'C:\경로\한국어판.nds'
 npm run build
 ```
-
-The scripts read the supplied file locally. The imported files, working SDAT, standalone HTML and distribution directory contain material from your game. Keep them local.
-

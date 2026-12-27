@@ -67,7 +67,8 @@ def font_sheet(data, name, directory):
     sheet[1:1+len(glyphs)] = glyphs
     atlas = sheet.reshape(108,32,16,16).transpose(0,2,1,3).reshape(1728,512)
     Image.fromarray(palette[atlas]).save(directory / f"{name}.png")
-    return list(data[end:end+509])
+    # The width table has a 32-byte preamble. Entries 511/512 give Hangul advances.
+    return list(data[end+32:end+32+509])
 
 def extract():
     dest = Path("local/ko")
@@ -86,10 +87,15 @@ def extract():
                  defense=(3,34),speed=(3,40),accuracy=(546,6),power=(3,48),pp=(450,135),
                  move=(18,43),none=(450,6),back=(665,7),confirm=(7,5))
     labels = {k:get(*ref) for k,ref in names.items()}
-    labels["hp"]="HP"
+    labels["hp"]=get(3,28)
+    labels["party"]=get(3,6)
+    table = archive("poketool/trmsg/trtbl.narc")[0]
+    trainer_rows = {kind:i for i,(trainer,kind) in enumerate(struct.iter_unpack("<HH",table)) if trainer == 1}
+    def line(kind):
+        return get(611,trainer_rows[kind])
     strings = {
         "player":get(548,0),"route":get(428,16),"trainerClass":get(613,2),"trainerName":get(612,1),
-        "challenge":get(611,12),"defeat":get(611,13),
+        "challenge":line(0),"defeat":line(1),"rematch":line(17),
         "moves":{k:get(637,i) for k,i in moves.items()},
         "attacks":{k:[get(0,i*3+j) for j in (0,2)] for k,i in moves.items()},
         "species":{k:get(408,i) for k,i in species.items()},
@@ -97,8 +103,9 @@ def extract():
         "labels":labels,
         "commands":[get(367,i) for i in (924,926,925,927)],
         "battle":{k:get(367,i) for k,i in dict(intro=969,send=972,go=979,win=839,
-            loss=36,blackout=37,run=793,prompt=921,strong=780,weak=779).items()},
+            loss=36,blackout=37,run=793,bag=593,prompt=921,strong=780,weak=779,recall=984).items()},
     }
+    strings["customAttack"] = [t.replace(strings["moves"]["tackle"],"{move}") for t in strings["attacks"]["tackle"]]
     for key,i in dict(miss=12,immune=27,faint=30,recoil=279).items():
         strings["battle"][key]=[get(367,i),get(367,i+2)]
     root = Path("public/assets")

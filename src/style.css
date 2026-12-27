@@ -137,7 +137,70 @@ dialog .sound { padding:8px 12px; }
 .fields span { color: #becadd; font-size: 13px; overflow-wrap: anywhere; }
 .fields input[type="file"][hidden] { display: none; }
 #save-info { line-height: 1.6; }
+.member-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.member-row label, .member-row input, .member-row select { min-width: 0; }
+.move-header { margin: 16px 0 8px; }
+.move-header h3 { margin: 0; }
+#move-list { display: grid; gap: 8px; }
+.move-row {
+  display: grid;
+  grid-template-columns: minmax(130px, 2fr) 1.35fr repeat(3, minmax(62px, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+}
+.move-row label, .move-row input, .move-row select { min-width: 0; }
+.move-row button { color: #f1c1c1; }
+#add-move { color: #ffda89; }
+@media (min-width: 621px) {
+  .move-row + .move-row label { font-size: 0; gap: 0; }
+}
+#team-form > .edit-line:last-child {
+  position: sticky;
+  bottom: -22px;
+  margin: 0 -4px -12px;
+  padding: 10px 4px 12px;
+  background: #161a22;
+  border-top: 1px solid #323948;
+}
+dialog { scroll-padding-bottom: 66px; }
+@media (max-width: 620px) {
+  .member-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .move-row {
+    grid-template-columns: 1.35fr 1.25fr 1fr;
+    padding: 10px;
+    background: #1c2230;
+    border-radius: 5px;
+  }
+  .move-row button { grid-column: 3; grid-row: 1; justify-self: stretch; }
+}
 @media (max-width: 536px) {
   .game-header h1 { width: 100%; }
   #edit { margin: 4px 0; }
 }
+
+#touchScreen { margin-top: 6px; }
+.game-shell.dual { --scale: 2; }
+.game-shell.dual .game-header { gap: 6px; flex-wrap: wrap; }
+.game-shell.dual h1 { font-size: 18px; }
+.game-shell.dual small { display:none; }
+@media (min-width:800px) and (min-height:1290px) { .game-shell.dual { --scale: 3; } }
+@media (max-height:865px), (max-width:536px) {
+  .game-shell.dual { width: min(100%, 512px, calc((100svh - 140px) * 2 / 3)); min-width: 256px; }
+  .game-header { flex-wrap: wrap; }
+}
+
+
+.league-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: #d9e4f2;
+  margin-top: 10px;
+}
+#coins { color: #ffda76; white-space: nowrap; }
+[data-league] h1 { margin-right: auto; }
+[data-league] .game-header { flex-wrap: wrap; }
+[data-league] .game-shell { min-width: 0; }
+[data-league] .sound[hidden] { display: none; }
+

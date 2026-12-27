@@ -22,7 +22,7 @@ test("finishing a text reveal and advancing a page are separate actions", () => 
   assert.equal(dialogue.pages.length, 2);
   assert.equal(dialogue.pages[0].join("\n"), first);
   assert(dialogue.pages.every((page) => page.every((line) => textWidth(line) <= 221)));
-  assert.deepEqual(dialogueFrame(dialogue, 200), { lines: ["반바지", ""], complete: false });
+  assert.deepEqual(dialogueFrame(dialogue, 200), { lines: ["반바", ""], complete: false });
   assert.equal(advanceDialogue(dialogue, 200), false);
   assert.equal(dialogue.page, 0);
   assert.equal(dialogueFrame(dialogue, 200).lines.join("\n"), first);

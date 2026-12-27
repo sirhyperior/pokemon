@@ -26,11 +26,16 @@ async function read(url) {
   return response;
 }
 
-export async function loadAssets() {
+export async function loadAssets(league = false) {
   const inline = document.querySelector("#mosslight-assets");
   const manifest = inline
     ? JSON.parse(inline.textContent)
     : await read(new URL("manifest.json", base)).then((response) => response.json()).catch(() => ({}));
+  if (league && !inline) {
+    const pack = await read(new URL("league/manifest.json", base)).then(response => response.json());
+    for (const type of ["graphics", "audio"]) Object.assign(manifest[type], pack[type]);
+    manifest.league = pack;
+  }
   const resolve = inline ? (value) => value : assetUrl;
   const graphics = Object.create(null);
   const audio = Object.create(null);
@@ -53,5 +58,5 @@ export async function loadAssets() {
     if (url) audio[id] = url;
   }
 
-  return { graphics, audio };
+  return { graphics, audio, league: manifest.league };
 }

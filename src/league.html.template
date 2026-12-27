@@ -4,17 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101217">
-    <meta name="description" content="201번도로에서 반바지 꼬마 용태와 포켓몬 승부를 해 보세요.">
-    <title>포켓몬스터Pt 기라티나</title>
+    <meta name="description" content="사천왕과 챔피언에게 도전하세요.">
+    <title>포켓몬스터Pt 기라티나 · 포켓몬리그</title>
     <link rel="icon" href="data:,">
     <!-- bundled game styles and assets -->
     <script type="module" src="/src/main.js"></script>
   </head>
-  <body>
+  <body data-league>
     <main class="game-shell">
       <header class="game-header">
-        <h1>포켓몬스터Pt 기라티나 <small>201번도로</small></h1>
-        <button type="button" id="edit" class="sound">파티 편집</button>
+        <h1>포켓몬리그 <small id="location">로비</small></h1>
+        <button type="button" class="sound" id="shop">상점 Q</button>
+        <button type="button" class="sound" id="bag">가방 B</button>
+        <button type="button" id="layout" class="sound" aria-pressed="false">두 화면</button>
         <button type="button" id="sound" class="sound" aria-pressed="false" aria-label="소리 끄기">
           <span class="sound-mark" aria-hidden="true"></span>
           <span id="sound-label">소리 켜짐</span>
@@ -24,6 +26,11 @@
         <canvas id="game" width="256" height="192" aria-label="포켓몬스터Pt 기라티나 게임 화면">캔버스를 지원하는 브라우저에서 실행해 주세요.</canvas>
         <div id="choices" class="choices"></div>
       </div>
+      <div class="screen" id="touchScreen" hidden>
+        <canvas id="touch" width="256" height="192" aria-label="배틀 터치스크린"></canvas>
+        <div id="touchChoices" class="choices"></div>
+      </div>
+      <div class="league-info"><span id="goal"></span><span id="coins"></span></div>
       <footer class="controls" aria-label="조작 방법">
         <div><kbd>WASD</kbd><span class="or">/</span><kbd>↑ ↓ ← →</kbd><span>이동</span></div>
         <div><kbd>E</kbd><span>대화 / 결정</span></div>
@@ -31,20 +38,5 @@
       </footer>
       <p id="announcement" class="sr-only" role="status" aria-live="polite"></p>
     </main>
-    <dialog id="editor" aria-labelledby="editor-title">
-      <form id="team-form" novalidate>
-        <div class="edit-line">
-          <h2 id="editor-title">파티 편집</h2>
-          <button type="button" id="close-editor" class="sound">닫기</button>
-        </div>
-        <label>편집할 포켓몬<select id="slot"></select></label>
-        <div id="member-fields"></div>
-        <p id="save-info" role="status">다른 포켓몬을 선택하기 전에 저장하세요. 변경 사항은 이 브라우저에 저장됩니다.</p>
-        <div class="edit-line">
-          <button type="button" class="sound" id="restore">기본값 복원</button>
-          <button class="sound" id="save" type="submit">저장</button>
-        </div>
-      </form>
-    </dialog>
   </body>
 </html>

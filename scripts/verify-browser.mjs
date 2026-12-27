@@ -82,10 +82,10 @@ async function shot(name) {
 }
 
 async function drain(label = "계속") {
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 140; i++) {
     if (!(await labels()).includes(label)) return;
-    await click(label);
-    await pause(125);
+    await js("document.querySelector('#choices button[aria-label=\"" + label + "\"]')?.click()");
+    await pause(100);
   }
   throw new Error("Dialogue did not finish");
 }
@@ -130,6 +130,33 @@ try {
   };
   assert.equal(await js("document.documentElement.lang"), "ko");
   await snap("field");
+  // Observe actual embedded frames, even if Chrome skips a display refresh.
+  await js(`(() => {
+    const { graphics } = JSON.parse(document.querySelector("#mosslight-assets").textContent);
+    // Several moves share byte-identical textures. Track only the samples
+    // used by this encounter so another slot cannot overwrite their names.
+    const samples = ["throwPose","fx.wing0","fx.razor0","fx.ember0","fx.tackle0","spin"];
+    const sources = new Map(samples.map(key => [graphics[key],key]));
+    const ids = new WeakMap();
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    window.captures = {};
+    const counts = {};
+    CanvasRenderingContext2D.prototype.drawImage = function(img, ...args) {
+      draw.call(this, img, ...args);
+      if (!ids.has(img) && img.src) ids.set(img, sources.get(img.src));
+      if (this.canvas.id !== "game") {
+        if (ids.has(img)) ids.set(this.canvas, ids.get(img));
+        return;
+      }
+      const key = ids.get(img);
+      if (!key) return;
+      if (key === "throwPose" && args[0] === 0) return;
+      counts[key] = (counts[key] || 0) + 1;
+      if (counts[key] === (key === "throwPose" ? 2 : key === "spin" ? 9 : 36)) {
+        queueMicrotask(() => { captures[key] = this.canvas.toDataURL(); });
+      }
+    };
+  })()`);
   assert.deepEqual(await js("(() => {const c=document.querySelector('canvas');return [c.width,c.height,c.getBoundingClientRect().width,getComputedStyle(c).imageRendering];})()"), [256,192,768,"pixelated"]);
   await js("document.querySelector('#sound').click()");
   assert.equal(await js("document.querySelector('#sound').getAttribute('aria-pressed')"),'true');
@@ -143,27 +170,41 @@ try {
   await named("에게 도전하세요");
   await key('e','keyDown');
   await key('e','keyDown',true);
-  await named("눈이 마주치면");
+  assert.equal(await status(), "너도나도 포켓몬 트레이너! 눈이 마주치면 그땐 승부!");
   await key('e','keyUp');
   await press('e');
   await snap('dialogue');
   await shot("conversation");
-  await drain();
+  await press("e");
+  await pause(1510);
+  await snap("slice");
   await named("승부를 걸어왔다");
-  await pause(450);
+  assert.equal(await status(), "반바지 꼬마 용태가 승부를 걸어왔다!");
+  await pause(2180);
   await snap('intro');
+  await press("e");
+  await press("e");
+  await pause(955);
+  await snap("release");
   await drain();
   await pause(200);
   await snap("battle");
   assert.deepEqual(await labels(), ["싸운다", "포켓몬", "가방", "도망간다"]);
-  console.log(await js('played'),await labels(),errors);
+  await js("document.querySelector('#layout').click()");
+  assert.equal(await js("document.querySelector('#touchScreen').hidden"), false);
+  await js("document.querySelector('#touchChoices button').click()");
+  assert(await js("document.querySelector('#touchChoices button').ariaLabel.startsWith('잎날가르기')"));
+  await js("document.querySelector('#touchChoices button:last-child').click()");
+  await js("document.querySelector('#layout').click()");
+  assert.deepEqual(await labels(), ["싸운다", "포켓몬", "가방", "도망간다"]);
+  console.log("Intro and both command layouts passed");
   await press('e');
   assert((await labels())[0].startsWith("잎날가르기, 풀 PP"));
   await snap("moves");
   await press("Escape");
   await press("ArrowDown");
   await press("e");
-  await named("가방이 비어");
+  await named("도구를 사용할 수 없습니다");
   await press("Escape");
   await press("s");
   await press("d");
@@ -172,7 +213,7 @@ try {
   await drain();
   await press("ArrowRight");
   await press("e");
-  await named("교체할 포켓몬");
+  await named("포켓몬을 선택해 주십시오");
   await snap("party");
   await press("e");
   await drain();
@@ -194,8 +235,11 @@ try {
   }
   await match();
   await named("승부에서 이겼다");
-  await pause(260);
+  await pause(1600);
   await snap("result");
+  // The trainer returns and speaks without an extra confirmation.
+  await named("강하잖아 강하잖아!");
+  await snap("victory-reply");
   assert(await js("played.some(([loop,duration])=>loop && duration>14 && duration<15)"));
   const returnToField=async()=>{
     for(let i=0;i<8 && (await labels()).includes("201번도로로 돌아가기");i++)await press("e");
@@ -205,6 +249,7 @@ try {
   console.log("Win + rematch",await js("played.filter(([l])=>l)"));
   await js("Math.random=()=>0");
   await press("e");
+  assert.equal(await status(), "넌 그때보다 더 강해졌니? 나는... 뭐 직접 확인해봐!");
   await drain();
   await named("승부를 걸어왔다");
   await drain();
@@ -213,11 +258,20 @@ try {
     await press("e");
     await drain();
   }
-  await named("다음 포켓몬");
+  await named("포켓몬을 선택해 주십시오");
+  assert((await labels())[0].includes("기절"));
   await match();
   await named("싸울 수 있는 포켓몬이 없다");
   await returnToField();
   console.log("Forced switch + loss");
+  const captures = await js("window.captures");
+  for (const [name,url] of Object.entries(captures)) {
+    await writeFile(path.join(temp,name+".png"),Buffer.from(url.split(",")[1],"base64"));
+  }
+  console.log("Animated frames", Object.keys(captures));
+  for (const key of ["throwPose","fx.razor0","fx.wing0","fx.tackle0","fx.ember0"]) assert(captures[key], key);
+  assert(await js("played.some(([loop,duration])=>loop && duration<1)"), "Red HP warning");
+  assert(await js("played.some(([loop,duration])=>!loop && Math.abs(duration-1.057)<.01)"), "Starly cry");
   await js("document.querySelector('#edit').click()");
   assert.equal(await js("document.querySelector('select[name=type] option:checked').textContent"), "풀");
   await js("document.querySelector('input[name=hp]').value=0;document.querySelector('#save').click()");
@@ -226,6 +280,15 @@ try {
   const node = await cdp("DOM.getDocument");
   const {nodeId} = await cdp("DOM.querySelector",{nodeId:node.root.nodeId,selector:"input[type=file]"});
   await cdp("DOM.setFileInputFiles",{nodeId, files:[path.resolve("public/assets/platinum/creature.chimchar.back.png")]});
+  await js(`(() => {
+    const add = document.getElementById("add-move");
+    add.click();
+    add.click();
+    document.querySelector('input[name="2name"]').value = "잎새치기";
+    document.querySelector('input[name="3name"]').value = "불꽃펀치";
+    document.querySelector('select[name="3type"]').value = "Fire";
+  })()`);
+  assert(await js("document.querySelector('#add-move').disabled"));
   await js("document.querySelector('input[name=name]').value='달빛콩';document.querySelector('input[name=\"0name\"]').value='용암펀치'; document.querySelector('#save').click()");
   await until(()=>js("document.querySelector('#save-info').textContent.includes('달빛콩')"),"saved sprite");
   await shot("editor");
@@ -234,6 +297,8 @@ try {
   await named("꼬마 앞으로");
   await js("document.querySelector('#edit').click()");
   assert.equal(await js("document.querySelector('input[name=name]').value"),"달빛콩");
+  assert.equal(await js("document.querySelector('#move-list').childElementCount"), 4);
+  assert.equal(await js('document.querySelector(\'input[name="3name"]\').value'), "불꽃펀치");
   await js("document.querySelector('#close-editor').click()");
   await walk("w",5);
   await named("에게 도전하세요");
@@ -243,6 +308,7 @@ try {
   await drain();
   await click("싸운다");
   assert((await labels())[0].includes("용암펀치"));
+  assert((await labels())[3].startsWith("불꽃펀치, 불꽃 PP 20/20"));
   await pause(90);
   await snap("custom");
   await cdp("Page.reload");

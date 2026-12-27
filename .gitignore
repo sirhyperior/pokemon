@@ -8,3 +8,6 @@ index.html
 local/
 src/ko.json
 src/ko-font.json
+src/battle-assets.json
+public/assets/league/
+platinum-league.html

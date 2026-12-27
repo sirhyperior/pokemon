@@ -14,6 +14,7 @@ export const spawn = { x: 36, y: 22, facing: "up" };
 export const trainer = {
   name: trainerName, x: 36, y: 18, facing: "down",
   dialogue: ko.challenge,
+  rematch: ko.rematch,
   defeat: ko.defeat,
 };
 export const directions = {

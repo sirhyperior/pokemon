@@ -1,22 +1,36 @@
 import "./style.css";
+import { LEAGUE_STEP } from "./leaguePresentation.js";
+import { createLeague } from "./league.js";
 import { ko, sendOut, trainerMessage } from "./korean.js";
 import { setupEditor } from "./editor.js";
 import { loadAssets } from "./assets.js";
 import { createAudio } from "./audio.js";
 import { createBattle } from "./battle.js";
 import { canWalk, directions, facesTrainer, HEIGHT, moves, route, spawn, trainer, WALK_MS, WIDTH } from "./data.js";
-import { advanceDialogue, makeDialogue } from "./dialogue.js";
+import { active, displayedHp, frameAt, INTRO_DURATION, INTRO_FRAMES, introSounds, playDue, timeline, TRANSITION_FRAMES, VICTORY_REPLY_FRAME } from "./battleTiming.js";
+import { advanceDialogue, dialogueFrame, FRAME_MS, makeDialogue } from "./dialogue.js";
 import { makeRenderer } from "./render.js";
+import { cardBounds, nextChoice, touchBounds } from "./menu.js";
 
 const canvas = document.querySelector("#game");
 const overlay = document.querySelector("#choices");
+const touch = document.querySelector("#touch");
+const touchOverlay = document.querySelector("#touchChoices");
+const layoutButton = document.querySelector("#layout");
+const touchScreen = document.querySelector("#touchScreen");
 const announcement = document.querySelector("#announcement");
 const soundButton = document.querySelector("#sound");
 const soundLabel = document.querySelector("#sound-label");
 
-const assets = await loadAssets();
-const audio = createAudio(assets.audio);
-let render = makeRenderer(canvas, assets.graphics);
+const assets = await loadAssets(document.body.hasAttribute("data-league"));
+const audio = createAudio(assets.audio, assets.league?.loops);
+if (assets.league) {
+  // The captured Route 201 contact and release frames contain parts of its terrain.
+  for (const key of Object.keys(assets.graphics)) {
+    if (/^(contact|release)\./.test(key)) delete assets.graphics[key];
+  }
+}
+let render = makeRenderer(canvas, assets.graphics, touch);
 
 const keys = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down",
@@ -26,34 +40,44 @@ const opposites = { up: "down", down: "up", left: "right", right: "left" };
 const heldDirections = new Map();
 let confirmHeld = false;
 let battle;
+let defeatedTrainer = false;
 let events = [];
 let muted = false;
 let queuedFacing = null;
-let walkFrame = 1;
 
 const state = {
-  actor: { ...spawn }, trainerFacing: trainer.facing, mode: "field", nearTrainer: false,
+  dual: false, actor: { ...spawn }, trainerFacing: trainer.facing, mode: "field", nearTrainer: false,
   dialogue: null, speaker: "", view: null, previousView: null, event: null, choices: [], selected: 0, startedAt: 0,
 };
 
-const editor = setupEditor(assets.graphics, () => {
+function stopWalking() {
   heldDirections.clear();
   queuedFacing = null;
-  render = makeRenderer(canvas, assets.graphics);
+}
+
+const league = assets.league ? createLeague(assets, audio, state, {
+  show, syncButtons, announce, stopWalking,
+  useItem(id, index) {
+    const next = battle.act({ kind: "item", id, index });
+    playEvents(next);
+    return next.length > 0;
+  },
+}) : null;
+state.league = league;
+const editor = league ? null : setupEditor(assets.graphics, () => {
+  heldDirections.clear();
+  queuedFacing = null;
+  render = makeRenderer(canvas, assets.graphics, touch);
 });
 
-await editor.ready;
+await editor?.ready;
 
 function announce(text) {
   announcement.textContent = text;
 }
 
 function menuOption(title, index, action) {
-  return { title, action, x: 123 + index % 2 * 64, y: 148 + Math.floor(index / 2) * 20, width: 63, height: 19 };
-}
-
-function card(title, subtitle, index, action, disabled = false, type) {
-  return { title, subtitle, action, disabled, type, x: 8 + index * 120, y: 148, width: 119, height: 36 };
+  return { title, action, x: 123 + index % 2 * 66, y: 145 + Math.floor(index / 2) * 23, width: 66, height: 23 };
 }
 
 function menuChoices() {
@@ -68,14 +92,20 @@ function menuChoices() {
       const move = moves[id];
       const type = ko.types[move.type];
       const subtitle = pp === Infinity ? type : `${type} PP ${pp}/${move.pp}`;
-      return card(move.name, subtitle, index, { kind: "move", id }, pp <= 0, move.type);
+      return {
+        title: move.name, subtitle, type: move.type, action: { kind: "move", id },
+        disabled: pp <= 0, ...cardBounds(index, slots.length),
+      };
     });
   }
   if (state.mode === "party" || state.mode === "replace") {
     return party.members.map((member, index) => {
       const active = index === party.active;
       const status = member.hp === 0 ? "기절" : active ? "배틀 중" : `HP ${member.hp}/${member.maxHp}`;
-      return card(member.name, status, index, { kind: "switch", index }, active || member.hp === 0);
+      return {
+        title: member.name, subtitle: status, action: { kind: "switch", index },
+        disabled: active || member.hp === 0, ...cardBounds(index, party.members.length),
+      };
     });
   }
   return [];
@@ -83,12 +113,43 @@ function menuChoices() {
 
 function syncButtons() {
   overlay.replaceChildren();
-  const targets = [...state.choices];
+  touchOverlay.replaceChildren();
+  league?.refresh();
+  const two = state.dual && !["field","challenge","talk"].includes(state.mode);
+  touchScreen.hidden = !two;
+  document.querySelector(".game-shell").classList.toggle("dual", two);
+  if (league?.busy) {
+    league.panel?.rows.forEach((row, i) => {
+      const button = document.createElement("button");
+      button.className = "choice";
+      button.setAttribute("aria-label", [row.label, row.right].filter(Boolean).join(" "));
+      const y = league.panel.winners ? 152 : 42 + i*29;
+      Object.assign(button.style, { left: "9%", width: "82%", top: y/HEIGHT*100+"%", height: 29/HEIGHT*100+"%" });
+      const point = () => league.point(i);
+      button.addEventListener("pointerenter", point);
+      button.addEventListener("focus", point);
+      button.addEventListener("click", () => {
+        audio.unlock();
+        point();
+        league.handle("KeyE");
+      });
+      overlay.append(button);
+    });
+    return;
+  }
+  const targets = state.choices.map((option,index) => {
+    if (!two) return option;
+    const [x,y,width,height] = touchBounds(option.action, index);
+    return { ...option,x,y,width,height };
+  });
+  if (two && ["moves", "party"].includes(state.mode)) {
+    targets.push({ title: ko.labels.back, cancel: true, x: 8,y: 152,width: 240,height:40 });
+  }
   if (state.mode === "field" && state.nearTrainer) {
     targets.push({ title: `${trainer.name}에게 도전`, x: 0, y: 0, width: WIDTH, height: HEIGHT });
   }
-  if (["challenge", "intro", "notice", "events", "result"].includes(state.mode)) {
-    targets.push({ title: state.mode === "result" ? "201번도로로 돌아가기" : "계속", x: 8, y: 142, width: 240, height: 42 });
+  if (["challenge", "talk", "intro", "notice", "events", "result"].includes(state.mode)) {
+    targets.push({ title: state.mode === "result" && !league ? "201번도로로 돌아가기" : "계속", x: 8, y: 142, width: 240, height: 42 });
   }
   for (const [index, choice] of targets.entries()) {
     const button = document.createElement("button");
@@ -101,16 +162,19 @@ function syncButtons() {
     button.style.width = `${choice.width / WIDTH * 100}%`;
     button.style.height = `${choice.height / HEIGHT * 100}%`;
     const select = () => {
-      if (state.choices.length) state.selected = index;
+      if (state.choices.length && !choice.cancel) state.selected = index;
     };
     button.addEventListener("pointerenter", select);
     button.addEventListener("focus", select);
     button.addEventListener("click", () => {
       select();
+      state.touchInput = two && state.choices.length > 0;
       audio.unlock();
-      confirm();
+      if (choice.cancel) back();
+      else confirm();
     });
-    overlay.append(button);
+    const layer = two && state.choices.length ? touchOverlay : overlay;
+    layer.append(button);
   }
 }
 
@@ -120,17 +184,36 @@ function announcePage() {
 }
 
 function show(mode, message, speaker = "") {
+  state.pressed = null;
+  if (state.dual && ((mode === "moves" && state.mode === "command") ||
+      (mode === "events" && state.mode === "moves"))) {
+    // Keep the previous panel visible while the button moves down and up.
+    const image = touch.cloneNode(false);
+    image.getContext("2d").drawImage(touch,0,0);
+    const [x, y] = touchBounds(state.choices[state.selected].action, state.selected);
+    state.pressed = mode === "moves"
+      ? { image, frames: 15, area: [20,36,216,90] }
+      : { image, frames: 14, area: [x+2,y,124,54] };
+  }
+  state.openMenu = mode === "command" && state.mode === "events";
   state.mode = mode;
-  editor.button.disabled = mode !== "field";
+  if (editor) editor.button.disabled = mode !== "field";
   state.startedAt = performance.now();
   state.dialogue = message ? makeDialogue(message, state.startedAt) : null;
+  if (state.dialogue) state.dialogue.battle = Boolean(state.view);
+  if (mode === "result" && state.view.result === "win") state.dialogue.started -= FRAME_MS;
+  state.plan = null;
+  if (mode === "intro") {
+    state.dialogue.started += INTRO_FRAMES * FRAME_MS;
+    state.plan = { start: state.startedAt, sounds: introSounds() };
+  }
   state.speaker = speaker;
   state.choices = menuChoices();
   state.selected = Math.max(0, state.choices.findIndex(({ disabled }) => !disabled));
   syncButtons();
   const prompts = {
-    command: "행동을 선택하세요.", moves: "기술을 선택하세요.", party: "교체할 포켓몬을 선택하세요.",
-    replace: "포켓몬이 쓰러졌습니다. 다음 포켓몬을 선택하세요.",
+    command: "행동을 선택하세요.", moves: "기술을 선택하세요.", party: ko.labels.party,
+    replace: ko.labels.party,
   };
   if (state.dialogue) announcePage();
   else if (prompts[mode]) announce(prompts[mode]);
@@ -157,13 +240,15 @@ function walk(now) {
   }
   const [dx, dy] = directions[facing];
   actor.facing = facing;
-  const jump = facing === "down" && route[actor.y + 1]?.[actor.x] === "L";
+  if (league?.interact(actor.x + dx, actor.y + dy, true)) return;
+  const jump = !league && facing === "down" && route[actor.y + 1]?.[actor.x] === "L";
   const distance = jump ? 2 : 1;
-  if (canWalk(actor.x + dx, actor.y + dy * distance)) {
+  if ((league?.canWalk ?? canWalk)(actor.x + dx, actor.y + dy * distance)) {
     actor.step = {
-      fromX: actor.x, fromY: actor.y, started: Math.max(ends, now - 50), duration: WALK_MS * distance, jump, frame: walkFrame,
+      fromX: actor.x, fromY: actor.y, started: Math.max(ends, now - 50),
+      duration: (league ? LEAGUE_STEP : WALK_MS) * distance, jump, frame: actor.nextFrame ?? 1,
     };
-    walkFrame = walkFrame === 1 ? 2 : 1;
+    actor.nextFrame = actor.step.frame === 1 ? 2 : 1;
     actor.x += dx;
     actor.y += dy * distance;
   }
@@ -171,14 +256,14 @@ function walk(now) {
 }
 
 function beginBattle() {
-  battle = createBattle();
+  battle = createBattle(Math.random, league?.party);
   state.view = battle.snapshot();
-  audio.scene("battle");
   show("intro", trainerMessage(ko.battle.intro));
 }
 
 function playEvents(next) {
   if (!next.length) return;
+  next[0].first = true;
   events = next;
   showNextEvent();
 }
@@ -191,32 +276,66 @@ function showNextEvent() {
     show(state.view.phase === "replace" ? "replace" : "command");
     return;
   }
-  if (!event.text) event.text = state.dialogue?.pages.at(-1).join("\n") ?? " ";
+  const prior = state.dialogue?.pages.at(-1) ?? [];
+  event.retain = !event.text;
+  if (event.retain) event.text = prior.join("\n") || " ";
   state.previousView = state.view;
   state.view = event.view;
   if (event.view.phase === "result") {
+    if (event.view.result === "win") defeatedTrainer = true;
     show("result", event.text);
-    audio.scene(event.view.result === "win" ? "victory" : null);
+    audio.scene(event.view.result === "win" ? league?.victoryTrack ?? "victory" : null);
     return;
   }
-  if (event.cue) audio.cue(event.cue);
   show("events", event.text);
-  if (event.animation === "hit" && event.cue === "hit") state.dialogue.revealed = true;
+  const plan = timeline(event, state.previousView, state.dialogue);
+  // The impact is audible two refreshes before the first damage blink.
+  const hit = events[0];
+  if (plan.move === "tackle" && hit?.animation === "hit") {
+    hit.cued = true;
+    plan.sounds.push({ frame: plan.duration - 2, id: hit.cue, pan: hit.side === "player" ? -117 : 117 });
+  }
+  state.plan = plan;
+  plan.start = state.startedAt + plan.before * FRAME_MS;
+  plan.prior = event.animation === "attack" ? [] : prior;
+  state.dialogue.started += plan.printAt * FRAME_MS;
+  if (event.retain) state.dialogue.revealed = true;
 }
 
 function returnToTrail() {
+  const completed = state.view;
   state.trainerFacing = trainer.facing;
   state.nearTrainer = facesTrainer(state.actor);
   state.event = null;
   state.view = null;
   battle = null;
+  if (league) {
+    if (completed) league.finish(completed);
+    else {
+      league.cancel();
+      show("field");
+    }
+    return;
+  }
   audio.scene("route");
   show("field");
   announce(`${ko.route}로 돌아왔습니다. E 키를 누르면 다시 승부할 수 있습니다.`);
 }
 
 function confirm() {
-  if (state.mode === "events" && performance.now() - state.startedAt < 280) return;
+  const now = performance.now();
+  if (state.mode === "events") {
+    const { plan, dialogue } = state;
+    if (now < dialogue.started) return;
+    if (!dialogueFrame(dialogue, now).complete) {
+      dialogue.revealed = true;
+      if (plan.before) plan.start = Math.min(plan.start, now);
+      else if (state.event.animation !== "enter") plan.duration = Math.min(plan.duration, frameAt(now, plan.start) + 20);
+      return;
+    }
+    if (frameAt(now, plan.start) < plan.duration) return;
+    playDue(plan.sounds, frameAt(now, plan.start), audio);
+  }
   if (state.dialogue) {
     const page = state.dialogue.page;
     if (!advanceDialogue(state.dialogue, performance.now())) {
@@ -228,63 +347,86 @@ function confirm() {
     }
   }
   if (state.mode === "field") {
-    if (state.actor.step || !facesTrainer(state.actor)) return;
+    if (state.actor.step) return;
+    const [dx, dy] = directions[state.actor.facing];
+    if (league?.interact(state.actor.x + dx, state.actor.y + dy)) return;
+    if (!facesTrainer(state.actor)) return;
     heldDirections.clear();
     queuedFacing = null;
     state.trainerFacing = opposites[state.actor.facing];
     audio.cue("confirm");
-    show("challenge", trainer.dialogue);
+    league?.challenge();
+    show("challenge", !league && defeatedTrainer ? trainer.rematch : trainer.dialogue);
+  } else if (state.mode === "talk") {
+    show("field");
   } else if (state.mode === "challenge") {
     audio.cue("confirm");
+    state.challenge = state.dialogue;
     show("transition");
   } else if (state.mode === "intro") {
     const rival = state.view.rival.members[0];
-    const player = state.view.player.members[0];
+    const player = active(state.view.player);
     playEvents([
       { text: sendOut("rival", rival.name), animation: "enter", opening: true, side: "rival", cue: rival.cry ?? rival.sprite, view: state.view },
-      { text: sendOut("player", player.name), animation: "enter", side: "player", cue: player.cry ?? player.sprite, view: state.view },
+      { text: sendOut("player", player.name), animation: "enter", throwPose: true, side: "player", cue: player.cry ?? player.sprite, view: state.view },
     ]);
   } else if (state.mode === "events") {
     showNextEvent();
   } else if (state.mode === "result") {
-    returnToTrail();
+    state.exitView = canvas.getContext("2d").getImageData(0, 0, WIDTH, HEIGHT);
+    show("exit");
   } else if (state.mode === "notice") {
     show("command");
   } else {
     const choice = state.choices[state.selected];
     if (!choice || choice.disabled) return;
     audio.cue("confirm");
-    if (choice.action === "fight") show("moves");
+    if (choice.action === "fight") {
+      show("moves");
+    }
     else if (choice.action === "party") show("party");
-    else if (choice.action === "bag") show("notice", "가방이 비어 있다!");
+    else if (choice.action === "bag") {
+      if (league) league.bag();
+      else show("notice", ko.battle.bag);
+    }
     else if (choice.action === "run") show("notice", ko.battle.run);
     else playEvents(battle.act(choice.action));
   }
 }
 
 function back() {
-  if (state.mode === "challenge") returnToTrail();
+  if (state.mode === "talk") show("field");
+  else if (state.mode === "challenge") returnToTrail();
   else if (["moves", "party", "notice"].includes(state.mode)) show("command");
 }
 
 function select(facing) {
-  const count = state.choices.length;
-  if (count < 2) return;
-  const vertical = facing === "up" || facing === "down";
-  if (count === 4) state.selected ^= vertical ? 2 : 1;
-  else if (!vertical) state.selected ^= 1;
-  else return;
+  if (state.choices.length < 2) return;
+  const next = nextChoice(state, facing);
+  if (next === state.selected) return;
+  state.selected = next;
   const choice = state.choices[state.selected];
   announce([choice.title, choice.subtitle].filter(Boolean).join(", "));
   audio.cue("cursor");
 }
 
 window.addEventListener("keydown", (event) => {
-  if (editor.dialog.open) return;
+  if (editor?.dialog.open) return;
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const facing = keys[event.code];
+  if (league && (league.busy || ["KeyQ", "KeyB"].includes(event.code))) {
+    if (facing || ["KeyE", "KeyQ", "KeyB", "Escape"].includes(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) {
+        audio.unlock();
+        league.handle(event.code, facing);
+      }
+    }
+    return;
+  }
   if (!facing && event.code !== "KeyE" && event.code !== "Escape") return;
   event.preventDefault();
+  state.touchInput = false;
   audio.unlock();
 
   if (facing && state.mode === "field") {
@@ -313,6 +455,13 @@ window.addEventListener("blur", () => {
   confirmHeld = false;
 });
 
+layoutButton.addEventListener("click", () => {
+  state.dual = !state.dual;
+  layoutButton.setAttribute("aria-pressed", String(state.dual));
+  layoutButton.textContent = state.dual ? "한 화면" : "두 화면";
+  syncButtons();
+});
+
 soundButton.addEventListener("click", () => {
   muted = !muted;
   audio.mute(muted);
@@ -323,15 +472,38 @@ soundButton.addEventListener("click", () => {
 });
 
 function tick(now) {
-  if (state.mode === "field" && !editor.dialog.open) walk(now);
-  if (state.mode === "transition" && now - state.startedAt >= 380) beginBattle();
-  if (state.mode === "events" && state.dialogue.pages.length === 1) {
-    const readTime = state.event.cue === "hit" ? 500 : Math.max(1100, state.event.text.length * 34 + 520);
-    if (now - state.startedAt >= readTime) showNextEvent();
+  league?.tick(now);
+  if (state.mode === "field" && !league?.busy && !editor?.dialog.open) walk(now);
+  const age = frameAt(now, state.startedAt);
+  if (state.mode === "transition" && age >= (league ? 0 : 20)) audio.scene(league?.battleTrack ?? "battle");
+  if (state.mode === "transition" && age >= (league?.transitionFrames ?? TRANSITION_FRAMES)) beginBattle();
+  if (state.mode === "exit" && age >= 16) {
+    state.exitView = null;
+    returnToTrail();
+    state.fadeIn = true;
+  }
+  if (state.fadeIn && (state.mode !== "field" || frameAt(now, state.startedAt) >= 12)) state.fadeIn = false;
+  if (state.mode === "intro" && age >= INTRO_DURATION) confirm();
+  if (state.mode === "result" && state.view.result === "win" &&
+      state.dialogue.page === 0 && state.dialogue.pages.length === 2 &&
+      age >= VICTORY_REPLY_FRAME && dialogueFrame(state.dialogue, now).complete) {
+    advanceDialogue(state.dialogue, now - FRAME_MS);
+    announcePage();
+  }
+  if (state.plan) {
+    const frame = frameAt(now, state.plan.start);
+    playDue(state.plan.sounds, frame, audio);
+    if (state.mode === "events" && frame >= state.plan.duration && state.dialogue.pages.length === 1) showNextEvent();
+  }
+  if (state.view && !state.view.result) {
+    const hp = displayedHp(state, "player", state.plan ? frameAt(now, state.plan.start) : 0);
+    audio.lowHp(hp > 0 && hp * 5 <= active(state.view.player).maxHp &&
+      !["enter","recall"].includes(state.event?.animation));
   }
   render(state, now);
   requestAnimationFrame(tick);
 }
 
-announce(`${ko.route}입니다. 반바지 꼬마 앞으로 가서 E 키를 누르세요.`);
+if (league) league.enter();
+else announce(`${ko.route}입니다. 반바지 꼬마 앞으로 가서 E 키를 누르세요.`);
 requestAnimationFrame(tick);

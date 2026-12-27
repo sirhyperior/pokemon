@@ -1,12 +1,22 @@
+import { readFile } from "node:fs/promises";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  server: { watch: { ignored: ["**/.tools/**", "**/local/**"] } },
   plugins: [{
     name: "mosslight-development-entry",
     configureServer(server) {
-      server.middlewares.use((request, response, next) => {
-        if (request.url?.split("?")[0] === "/") request.url = `/game.html${request.url.slice(1)}`;
-        next();
+      // Use live source in development even when the offline build is present.
+      server.middlewares.use(async (request, response, next) => {
+        if (!["/", "/index.html"].includes(request.url?.split("?")[0])) return next();
+        try {
+          const template = await readFile("src/league.html.template", "utf8");
+          const html = await server.transformIndexHtml("/index.html", template);
+          response.setHeader("Content-Type", "text/html; charset=utf-8");
+          response.end(html);
+        } catch (error) {
+          next(error);
+        }
       });
     },
   }],

@@ -1,6 +1,8 @@
 import { attackMessage, formatMessage, ko, sendOut, sideMessage, trainerMessage } from "./korean.js";
 import { moves, species, teams, trainer, typeMatchups } from "./data.js";
 
+import { applyMedicine, medicines } from "./medicine.js";
+
 const other = { player: "rival", rival: "player" };
 
 function makeParty(ids) {
@@ -22,11 +24,13 @@ function usableMoves(member) {
   return member.moves.filter(({ pp }) => pp > 0);
 }
 
-export function createBattle(random = Math.random) {
+export function createBattle(random = Math.random, savedParty) {
   const parties = {
-    player: { active: 0, members: makeParty(teams.player) },
+    player: savedParty ? structuredClone(savedParty) : { active: 0, members: makeParty(teams.player) },
     rival: { active: 0, members: makeParty(teams.rival) },
   };
+  // A double knockout can end a battle while a healthy reserve remains.
+  if (!parties.player.members[parties.player.active].hp) parties.player.active = reserve(parties.player);
   let phase = "command";
   let result = null;
   let events = [];
@@ -41,7 +45,9 @@ export function createBattle(random = Math.random) {
   }
 
   function report(text, animation, side, cue) {
-    events.push({ text, animation, side, cue, view: snapshot() });
+    const event = { text, animation, side, cue, view: snapshot() };
+    events.push(event);
+    return event;
   }
 
   function send(side, index) {
@@ -57,7 +63,7 @@ export function createBattle(random = Math.random) {
     const move = moves[id];
     const slot = attacker.moves.find((entry) => entry.id === id);
     if (slot) slot.pp -= 1;
-    report(attackMessage(side, attacker.name, id, move), "attack", side);
+    const action = report(attackMessage(side, attacker.name, id, move), "attack", side);
     if (random() * 100 >= move.accuracy) {
       report(sideMessage(ko.battle.miss, side, attacker.name));
       return;
@@ -69,6 +75,8 @@ export function createBattle(random = Math.random) {
       report(sideMessage(ko.battle.immune, other[side], defender.name));
       return;
     }
+    action.moveId = move.animation ?? id;
+    action.type = move.type;
     const affinity = id !== "struggle" && [attacker.type, attacker.secondary].includes(move.type) ? 1.5 : 1;
     const base = 2 + Math.floor((Math.floor(2 * attacker.level / 5) + 2) * move.power * attacker.attack / (50 * defender.defense));
     const damage = Math.max(1, Math.floor(base * affinity * effectiveness * (0.85 + random() * 0.15)));
@@ -114,9 +122,17 @@ export function createBattle(random = Math.random) {
     events = [];
     if (phase === "result") return events;
 
-    if (action.kind === "switch") {
+    if (action.kind === "item" && phase === "command") {
+      const member = parties.player.members[action.index];
+      if (!applyMedicine(member, action.id)) return events;
+      report(member.name + "에게 " + medicines[action.id].name + " 사용!");
+      attack("rival", rivalMove());
+    } else if (action.kind === "switch") {
       const member = parties.player.members[action.index];
       if (!member || member.hp === 0 || action.index === parties.player.active) return events;
+      if (phase === "command") {
+        report(formatMessage(ko.battle.recall, active("player").name), "recall", "player");
+      }
       send("player", action.index);
       if (phase === "command") attack("rival", rivalMove());
     } else if (action.kind === "move" && phase === "command") {

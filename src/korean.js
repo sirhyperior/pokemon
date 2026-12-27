@@ -33,7 +33,7 @@ export function sideMessage(templates, side, name) {
 }
 
 export function attackMessage(side, user, id, move) {
-  const original = ko.attacks[id];
-  if (original && ko.moves[id] === move.name) return sideMessage(original, side, user);
-  return `${side === "rival" ? "상대 " : ""}${user}의\n${move.name}!`;
+  const key = ko.moves[id] === move.name ? id : Object.keys(ko.moves).find(k => ko.moves[k] === move.name);
+  const template = ko.attacks[key] ?? ko.customAttack;
+  return sideMessage(template, side, user).replace("{move}", () => move.name);
 }

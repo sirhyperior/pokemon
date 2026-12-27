@@ -27,11 +27,11 @@ export function fitText(text, limit, size = "koFont") {
   return label + ellipsis;
 }
 
-export function makeFont(atlas, size = "koFont") {
+export function makeFont(atlas, size = "koFont", hangulWidth) {
   return function print(ctx, text, x, y, limit = Infinity) {
     for (const c of fitText(text, limit, size)) {
       const id = atlasData.ids[c];
-      const width = advance(c, size);
+      const width = hangulWidth && id > 509 ? hangulWidth : advance(c, size);
       if (atlas && id) {
         ctx.drawImage(atlas, id % COLUMNS * CELL, Math.floor(id / COLUMNS) * CELL, CELL, CELL, x, y, CELL, CELL);
       } else if (c !== " ") {

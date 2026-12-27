@@ -1,5 +1,6 @@
 import { ko } from "./korean.js";
 import { species, moves, teams, typeMatchups } from "./data.js";
+import { MAX_MOVES } from "./menu.js";
 
 const storageKey = "route201.teams.ko.v1";
 const fieldsKo = ko.labels;
@@ -58,7 +59,9 @@ export function setupEditor(graphics, refresh) {
     if (img) graphics["creature." + id + "." + s.view] = img;
     const ids = spec.moves.map((move,i) => {
       const key = id + i;
-      moves[key] = move;
+      const original = Object.keys(ko.moves).find(id => moves[id]?.name === move.name)
+        ?? s.original.moves[i];
+      moves[key] = { ...move, animation: move.type === moves[original]?.type ? original : null };
       return key;
     });
     species[id] = { ...spec, sprite, cry:s.original.sprite, moves:ids };
@@ -69,7 +72,7 @@ export function setupEditor(graphics, refresh) {
     if (!record) return;
     try {
       const {spec,url} = record;
-      if (!Array.isArray(spec.moves) || spec.moves.length !== 2) throw Error();
+      if (!Array.isArray(spec.moves) || !spec.moves.length || spec.moves.length > MAX_MOVES) throw Error();
       apply(s,spec,url ? await imageFrom(url) : null);
     } catch { delete saved[s.key]; }
   }));
@@ -105,16 +108,65 @@ export function setupEditor(graphics, refresh) {
       return row;
     };
     const row = group(ko.commands[1]);
+    row.classList.add("member-row");
     field(row,fieldsKo.name,"name",member.name,10);
     field(row,fieldsKo.type,"type",member.type,types);
     field(row,"두 번째 타입","secondary",member.secondary ?? "",["",...types]);
     for (const [key,max] of Object.entries(stats)) field(row,fieldsKo[key],key,member[key],max);
-    member.moves.forEach((key,i) => {
-      const row = group(fieldsKo.move + " " + (i + 1)), m = moves[key];
-      field(row,fieldsKo.name,i+"name",m.name,14);
-      field(row,fieldsKo.type,i+"type",m.type,types);
-      for (const [k,max] of Object.entries(moveStats)) field(row,fieldsKo[k],i+k,m[k],max);
-    });
+    const heading = document.createElement("h3");
+    const header = document.createElement("div");
+    header.className = "edit-line move-header";
+    const list = document.createElement("div");
+    const add = document.createElement("button");
+    list.id = "move-list";
+    add.type = "button";
+    add.className = "sound";
+    add.id = "add-move";
+    add.textContent = "＋ 기술 추가";
+    header.append(heading, add);
+    fields.append(header, list);
+
+    function numberMoves() {
+      const count = list.childElementCount;
+      heading.textContent = `기술  ${count} / ${MAX_MOVES}`;
+      add.disabled = count === MAX_MOVES;
+      [...list.children].forEach((row, i) => {
+        row.querySelectorAll("input, select").forEach(input => {
+          input.name = i + input.name.replace(/^\d+/, "");
+        });
+        const label = fieldsKo.move + " " + (i + 1);
+        row.setAttribute("aria-label", label);
+        row.querySelector("button").setAttribute("aria-label", label + " 삭제");
+        row.querySelector("button").disabled = count === 1;
+      });
+    }
+
+    function addMove(m) {
+      const row = document.createElement("div");
+      row.className = "fields move-row";
+      row.setAttribute("role", "group");
+      field(row, fieldsKo.name, "name", m.name, 14);
+      field(row, fieldsKo.type, "type", m.type, types);
+      for (const [key, max] of Object.entries(moveStats)) field(row, fieldsKo[key], key, m[key], max);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "sound";
+      remove.textContent = "삭제";
+      remove.onclick = () => {
+        row.remove();
+        numberMoves();
+        add.focus();
+      };
+      row.append(remove);
+      list.append(row);
+      numberMoves();
+    }
+    member.moves.forEach(key => addMove(moves[key]));
+    add.onclick = () => {
+      if (list.childElementCount >= MAX_MOVES) return;
+      addMove({ name: "", type: "Normal", power: 40, accuracy: 100, pp: 20 });
+      list.lastElementChild.querySelector("input").focus();
+    };
     const art = group("배틀 이미지 · " + (s.view === "back" ? "뒷모습" : "앞모습"));
     const preview = document.createElement("img");
     preview.src = graphics["creature."+member.sprite+"."+s.view]?.src ?? "";
@@ -168,7 +220,7 @@ export function setupEditor(graphics, refresh) {
     const inputs = new FormData(form);
     const read = (prefix,limits) => {
       const name = inputs.get(prefix+"name").trim().normalize("NFC");
-      if (!name) throw Error("포켓몬과 두 기술의 이름을 모두 입력하세요.");
+      if (!name) throw Error("포켓몬과 모든 기술의 이름을 입력하세요.");
       const result = {name,type:inputs.get(prefix+"type")};
       for (const key in limits) result[key] = Number(inputs.get(prefix+key));
       return result;
@@ -177,7 +229,7 @@ export function setupEditor(graphics, refresh) {
       const spec = read("",stats);
       spec.secondary = inputs.get("secondary") || undefined;
       if (spec.type === spec.secondary) throw Error("두 번째 타입은 다른 타입이나 없음을 선택하세요.");
-      spec.moves = [0,1].map(i => read(i,moveStats));
+      spec.moves = Array.from(get("move-list").children, (_, i) => read(i, moveStats));
       const file = inputs.get("sprite");
       const url = file.size ? await spriteFile(file) : saved[s.key]?.url;
       const img = url ? await imageFrom(url) : null;

@@ -2,9 +2,9 @@
 
 ## Project Structure
 
-The Route 201 prototype runs in a browser. Vite serves `game.html` during development. Start with `src/main.js` for input and game flow, `src/battle.js` for turn resolution, and `src/data.js` for team defaults, moves, and trainer settings. Canvas drawing lives in `src/render.js`, and `src/editor.js` handles team edits.
+The Korean Pokémon League runs in a browser. Vite serves `src/league.html.template` at `/` during development. See `PROJECT_STATUS.md` for the handoff and `CUSTOM_CONTENT_GUIDE.md` for content creation. Start with `src/main.js` for input, `src/league.js` for progression, `src/leagueData.js` for the roster and trainers, and `src/battle.js` for turns. Canvas drawing lives in `src/render.js` and `src/leaguePresentation.js`.
 
-Unit tests live in `test/`. The `scripts/` directory contains the standalone build, browser checks, and optional asset importer. When replacing artwork, preserve its dimensions and update `public/assets/manifest.json`.
+Unit tests live in `test/`. The `scripts/` directory contains the standalone build, browser checks, and optional asset importer. When replacing artwork, preserve its dimensions and update the relevant manifest in `public/assets/` or `public/assets/league/`.
 
 ## Development Commands
 
@@ -15,7 +15,7 @@ Run these commands from the project root. If PowerShell blocks `npm.ps1`, use `n
 - `npm test` runs the Node.js unit tests.
 - `npm run build` embeds code and assets into identical copies at `index.html` and `dist/index.html`. Edit the source files and rebuild because both copies are overwritten.
 - `npm run preview` serves the latest build locally.
-- `npm run test:browser` checks the encounter and team editor in Chrome. Build first, leave port 5187 free, and set `CHROME_PATH` if Chrome is outside the default Windows location.
+- `npm run test:browser` checks the standalone League in offline Chrome. Build first and set `CHROME_PATH` if Chrome is outside the default Windows location.
 
 ## Coding Style
 

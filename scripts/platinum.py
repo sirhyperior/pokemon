@@ -12,7 +12,7 @@ mon=archive('poketool/pokegra/pl_pokegra.narc')
 tr=archive('poketool/trgra/trfgra.narc')
 back=archive('poketool/trgra/trbgra.narc')
 bg=archive('battle/graphic/pl_batt_bg.narc')
-obj=archive('battle/graphic/pl_batt_obj.narc')
+obj=archive('resource/kor/battle_graphic/pl_batt_obj.narc' if rom[12:16] == b'CPUK' else 'battle/graphic/pl_batt_obj.narc')
 actors=archive('data/mmodel/mmodel.narc')
 maps=archive('fielddata/areadata/area_map_tex/map_tex_set.narc')
 land=archive('fielddata/land_data/land_data.narc')
@@ -60,4 +60,3 @@ def texture_set(data):
     return dict(obj.textures),dict(obj.palettes)
 
 ndspy.color.prepareLUTs()
-

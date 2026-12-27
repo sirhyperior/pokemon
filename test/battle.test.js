@@ -21,7 +21,8 @@ test("voluntary switches give the rival a turn and spend its PP once", () => {
   const battle = createBattle(() => 0.25);
   const events = battle.act({ kind: "switch", index: 1 });
   const state = battle.snapshot();
-  assert.equal(events[0].animation, "enter");
+  assert.equal(events[0].animation, "recall");
+  assert.equal(events[1].animation, "enter");
   assert.equal(state.player.active, 1);
   assert.equal(state.player.members[0].hp, 37);
   assert(state.player.members[1].hp < 34);
