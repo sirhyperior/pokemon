@@ -1,0 +1,25 @@
+{
+  "graphics": {
+    "actor.topStudent": "platinum/actor.topStudent.png",
+    "portrait.topStudent": "platinum/portrait.topStudent.png",
+    "vs.leader.topStudent": "platinum/vs.leader.topStudent.png",
+    "creature.buksuri.front": "custom/buksuri/front.png",
+    "icon.buksuri": "custom/buksuri/icon.png",
+    "creature.buksuri.back": "custom/buksuri/back.png",
+    "creature.runnerUp.front": "custom/runnerUp/front.png",
+    "icon.runnerUp": "custom/runnerUp/icon.png",
+    "creature.runnerUp.back": "custom/runnerUp/back.png",
+    "creature.scienceMonster.front": "custom/scienceMonster/front.png",
+    "icon.scienceMonster": "custom/scienceMonster/icon.png",
+    "creature.scienceMonster.back": "custom/scienceMonster/back.png",
+    "creature.examDemon.front": "custom/examDemon/front.png",
+    "icon.examDemon": "custom/examDemon/icon.png",
+    "creature.examDemon.back": "custom/examDemon/back.png"
+  },
+  "audio": {
+    "buksuri": "custom/buksuri/cry.wav",
+    "runnerUp": "custom/runnerUp/cry.wav",
+    "scienceMonster": "custom/scienceMonster/cry.wav",
+    "examDemon": "custom/examDemon/cry.wav"
+  }
+}

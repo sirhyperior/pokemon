@@ -5,13 +5,19 @@ import { LIFTS, drawLeagueRoom, drawLift, drawVersus, vsLength } from "./leagueP
 import battleAssets from "./battle-assets.json" with { type: "json" };
 import { medicines, applyMedicine } from "./medicine.js";
 import { advanceRoom, buy, canStep, installRoster, leaders, lobby, newRun, roomFor } from "./leagueData.js";
+import { installTopStudent } from "./topStudent.js";
+import { setupStudentDemo, prepareDemo } from "./studentDemo.js";
 
 export function createLeague(assets, audio, state, hooks) {
   const { show, syncButtons, announce, stopWalking, useItem } = hooks;
   const { graphics, league } = assets;
   Object.assign(battleAssets.species, league.species);
   installRoster();
-  let run = newRun();
+  if (document.body.hasAttribute("data-top-student")) installTopStudent();
+  const demo = document.body.hasAttribute("data-demo");
+  const preview = demo ? setupStudentDemo(graphics, audio, stopWalking) : null;
+  const start = () => demo ? prepareDemo(newRun()) : newRun();
+  let run = start();
   let room = lobby;
   let panel = null;
   let transit = null;
@@ -25,6 +31,15 @@ export function createLeague(assets, audio, state, hooks) {
     shopButton.hidden = !atStart;
     shopButton.disabled = !field || !!panel || !!transit;
     bagButton.disabled = (!field && state.mode !== "command") || !!panel || !!transit;
+    if (demo) {
+      document.querySelector("#roster").disabled = !!panel || !["field", "command", "moves", "party", "replace"].includes(state.mode);
+      document.querySelector("#location").textContent = "사천왕 체험전";
+      document.querySelector("#goal").textContent = field ? "전교 1등 앞에서 E를 눌러 도전하세요." : trainer.name;
+      document.querySelector("#coins").textContent = state.view
+        ? "상대 포켓몬  " + state.view.rival.members.filter(m => m.hp > 0).length + " / " + room.team.length
+        : "첫 번째 방";
+      return;
+    }
     document.querySelector("#location").textContent = atStart ? "로비" : champion() ? "챔피언의 방" : "사천왕 " + (run.round + 1);
     document.querySelector("#coins").textContent = run.coins + "코인";
     document.querySelector("#goal").textContent = atStart ? "오른쪽 상점에서 준비하고 위쪽 문으로 가세요."
@@ -34,11 +49,11 @@ export function createLeague(assets, audio, state, hooks) {
 
   function enter() {
     room = roomFor(run.round);
-    const [x,y] = room.spawn;
+    const [x,y] = demo ? [room.position[0] - 1, room.position[1]] : room.spawn;
     // The lift arrival includes a step before control returns to the player.
-    state.actor = { x, y, facing: "up", nextFrame: room === lobby ? 1 : 2 };
+    state.actor = { x, y, facing: demo ? "right" : "up", nextFrame: room === lobby ? 1 : 2 };
     state.nearTrainer = false;
-    state.trainerFacing = "down";
+    state.trainerFacing = demo ? "left" : "down";
     if (room === lobby) {
       Object.assign(trainer, { x: -1, y: -1 });
     } else {
@@ -49,7 +64,7 @@ export function createLeague(assets, audio, state, hooks) {
         dialogue: room.dialogue, defeat: room.defeat,
       });
       teams.rival = room.team;
-      graphics["trainer.front"] = graphics["portrait." + room.stage];
+      graphics["trainer.front"] = graphics["portrait." + (room.portrait ?? room.stage)];
       graphics.sky = graphics["stage." + room.stage];
       for (const side of ["player", "rival"]) graphics["path." + side] = graphics["base." + room.stage + "." + side];
     }
@@ -148,11 +163,16 @@ export function createLeague(assets, audio, state, hooks) {
 
   function reset() {
     panel = null;
-    run = newRun();
+    run = start();
     enter();
   }
 
   function finish(view) {
+    if (demo) {
+      reset();
+      show("talk", view.result === "win" ? "전교 1등에게 승리했다!\n다시 말을 걸면 재도전할 수 있다." : "포켓몬이 모두 회복되었다!\n다시 도전해 보자!");
+      return;
+    }
     if (view.result === "loss") {
       reset();
       show("talk", "다시 도전해 보자!\n포켓몬과 코인이 원래대로 돌아왔다.");
@@ -217,6 +237,7 @@ export function createLeague(assets, audio, state, hooks) {
   }
 
   function tick(now) {
+    preview?.(now);
     if (!transit) return;
     const age = frameAt(now, transit.start);
     const { frames, stop } = LIFTS[transit.id];
@@ -253,6 +274,6 @@ export function createLeague(assets, audio, state, hooks) {
     get transitionFrames() { return vsLength(room.stage); },
     challenge() { audio.scene(champion() ? "eyeChampion" : "eyeElite"); },
     cancel() { audio.scene("league"); },
-    versus(ctx, f, print) { drawVersus(ctx, graphics, room.stage, f, room.name, print); },
+    versus(ctx, f, print) { drawVersus(ctx, graphics, room.stage, f, room.name, print, room.portrait); },
   };
 }

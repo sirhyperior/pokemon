@@ -178,7 +178,7 @@ export function vsLength(stage) {
   return stage === 4 ? 308 : 348;
 }
 
-export function drawVersus(ctx, graphics, stage, f, name, print) {
+export function drawVersus(ctx, graphics, stage, f, name, print, portrait = stage) {
   const end = vsLength(stage);
   if (f >= end-72) {
     atlasFrame(ctx, graphics["vs.wipe"], Math.floor((f-end+72)/2), 0,0,256,192);
@@ -214,7 +214,7 @@ export function drawVersus(ctx, graphics, stage, f, name, print) {
   ctx.save();
   if (f<116) ctx.filter = "brightness(12%)";
   ctx.drawImage(graphics["vs.player"], -8-off-drift,52-dy);
-  ctx.drawImage(graphics["vs.leader."+stage],152+off+drift,60+dy);
+  ctx.drawImage(graphics["vs.leader."+portrait],152+off+drift,60+dy);
   ctx.restore();
   if (f >= 42 && f < panEnd+32) {
     const size = Math.round(128 + 96*Math.max(0,1-(f-42)/22));

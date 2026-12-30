@@ -1,12 +1,12 @@
 import { formatMessage, ko } from "./korean.js";
 import { HEIGHT, ROW, route, trainer, WIDTH } from "./data.js";
 import data from "./battle-assets.json" with { type: "json" };
-import { active, clamp, displayedHp, entryPose, FLASH_FRAMES, gaugeHp, frameAt, poseAt, victoryOffset } from "./battleTiming.js";
+import { active, clamp, displayedHp, entryPose, exitDarkness, FLASH_FRAMES, gaugeHp, frameAt, leaderDrop, poseAt, stockPosition, victoryOffset } from "./battleTiming.js";
 import { atlasFrame, encounter, fadeBand, makeEffects, motion } from "./effects.js";
 import { dialogueFrame } from "./dialogue.js";
 import { fitText, makeFont, textWidth } from "./font.js";
 import { touchBounds } from "./menu.js";
-import { oval, rect } from "./pixel.js";
+import { oval, picture, rect } from "./pixel.js";
 import { arenaPicture } from "./scenery.js";
 import { makeSprites } from "./sprites.js";
 import { actorFoot, cameraAt } from "./world.js";
@@ -42,8 +42,7 @@ export function makeRenderer(canvas, graphics, touch) {
       ? { lines: state.plan.prior, complete: false } : dialogueFrame(state.dialogue, now);
     messageBox();
     lines.forEach((line, i) => print(ctx, line, 16, 152 + i * 16));
-    const victory = state.mode === "result" && state.view.result === "win";
-    if (complete && !victory && state.mode !== "events" && state.mode !== "intro") {
+    if (complete && !["intro","events","result"].includes(state.mode)) {
       if (graphics.scroll) {
         const frame = [0,1,2,1][Math.floor(frameAt(now, state.dialogue.started) / 9) % 4];
         ctx.drawImage(graphics.scroll, 4, frame*16, 12, 16, 241, 168, 12, 16);
@@ -131,6 +130,13 @@ export function makeRenderer(canvas, graphics, touch) {
     else windowBox(ctx, x, y, 128, self ? 42 : 33, "#6a735a");
     const top = self ? y+5 : y+4;
     nickname(ctx, mon.name, x + (self ? 24 : 8), top, 64);
+    const condition = mon.sleep ? "잠듦" : mon.poison ? "독" : mon.confusion ? "혼란" : "";
+    if (condition) {
+      const left = x + (self ? 23 : 8);
+      const color = mon.sleep ? "#3161a5" : mon.poison ? "#843e9f" : "#a74c23";
+      rect(ctx, color, left, top + 14, 25, 13);
+      white(ctx, condition, left + (condition.length === 1 ? 6 : 0), top + 12, 25);
+    }
     function digits(number, left, top) {
       if (!graphics.digits) return white(ctx, String(number), left, top-4);
       [...String(number)].forEach((digit, i) => {
@@ -230,10 +236,10 @@ export function makeRenderer(canvas, graphics, touch) {
     ctx.restore();
   }
 
-  function stock(self, f, exit) {
+  function stock(self, f, exit, count) {
     const sheet = graphics["bar."+(self ? "player" : "rival")];
     if (!sheet || f < 42 || exit >= 42) return;
-    const slide = Math.round(128*clamp((59-f)/17));
+    const slide = Math.max(0,128 - 18 * Math.floor((f-42)/2));
     const x = self ? 128+slide : -slide;
     const y = self ? 104 : 40;
     ctx.save();
@@ -242,17 +248,51 @@ export function makeRenderer(canvas, graphics, touch) {
     ctx.drawImage(sheet,0,16,128,8,x,y+16,128,8);
     for (let i=0;i<6;i++) {
       const sx = self ? 26+i*16 : 86-i*16;
-      const shift = Math.max(0, 52+i*7-f)*5 + Math.max(0,exit-10-i*2)*4;
-      const px = x+sx+(self ? shift : -shift);
-      if (i === 1 && graphics.stock) {
-        const tile = Math.min(7,Math.floor(shift/4)%8);
-        ctx.drawImage(graphics.stock,tile*16,0,16,16,px-1,y+1,16,16);
-      } else ctx.drawImage(sheet,sx-1,0,16,16,px-1,y,16,16);
+      const left = stockPosition(f, i) - Math.max(0,exit-10-i*2)*4;
+      const px = self ? 240-left : left;
+      if (i < count && graphics.stock) {
+        const tile = f < 98 ? (Math.floor(f/2) + 3*i) % 8 : 0;
+        ctx.drawImage(graphics.stock,tile*16,0,16,16,px,y+2,16,16);
+      } else ctx.drawImage(sheet,i >= count ? (self ? 106 : 6) : sx,0,16,16,px,y,16,16);
     }
     ctx.restore();
   }
 
+  // The cartridge pass has its own camera, shadow, particles and background.
+  // Composite only the live battlers between the captured layers. The mask
+  // prevents translucent particles from being applied twice over the terrain.
+  const actors = picture(256, 144, () => {});
+  const layer = actors.getContext("2d");
+  function cartridgeFrame(state, f) {
+    if (f < 0 || !state.plan?.cartridge) return false;
+    const key = state.plan.move + "." + state.event.side;
+    const sample = graphics.moveLayers?.[key]?.[f];
+    if (!sample) return false;
+    const [tile, near, nearY, far, farY] = sample;
+    const draw = (target, id) => target.drawImage(graphics[key + id], tile%8*256,
+      Math.floor(tile/8)*144, 256,144,0,0,256,144);
+    draw(ctx, ".base");
+    layer.clearRect(0,0,256,144);
+    for (const side of ["rival", "player"]) {
+      const self = side === "player";
+      const mon = active(state.view[side]);
+      const sprite = sprites.creature(mon.sprite, self ? "back" : "front");
+      const offset = data.species[mon.cry ?? mon.sprite]?.[side].height ?? (self ? 8 : 12);
+      layer.drawImage(sprite,0,0,80,80,self ? 24+near : 152+far,(self ? 72+nearY : 9+farY)+offset,80,80);
+    }
+    layer.globalCompositeOperation = "source-atop";
+    draw(layer, ".over");
+    layer.globalCompositeOperation = "source-over";
+    ctx.drawImage(actors,0,0);
+    if (state.plan.keepHud) {
+      health("rival", state, f);
+      health("player", state, f);
+    }
+    return true;
+  }
+
   function stage(state, f, now) {
+    if (cartridgeFrame(state, f)) return;
     const intro = state.mode === "intro";
     const event = state.event;
     const offset = intro ? Math.max(0,264 - 8*Math.floor(f/2)) : 0;
@@ -275,8 +315,11 @@ export function makeRenderer(canvas, graphics, touch) {
     if (intro || opening || defeated) {
       const slide = opening ? Math.max(0,Math.floor((f-4)/2))*5
         : defeated ? victoryOffset(state.dialogue.page ? 150 : f) : 0;
-      if (graphics["trainer.front"]) ctx.drawImage(graphics["trainer.front"], 152-offset+slide, 10);
-      else ctx.drawImage(sprites.walker("youngster","down",0), 176-offset+slide, 46);
+      const drop = intro && state.league && sky === graphics["stage.0"] ? leaderDrop(f) : 0;
+      if (drop !== null) {
+        if (graphics["trainer.front"]) ctx.drawImage(graphics["trainer.front"], 152-offset+slide, 10+drop);
+        else ctx.drawImage(sprites.walker("youngster","down",0), 176-offset+slide, 46+drop);
+      }
     }
     if (intro || opening || throwing) {
       const pose = throwing ? poseAt(data.poses, Math.max(0,f-4))[0] : 0;
@@ -314,8 +357,8 @@ export function makeRenderer(canvas, graphics, touch) {
     if (intro && state.dual && !state.league && f >= 14 && f < 66) {
       atlasFrame(ctx,graphics.streaksNight,Math.floor((f-14)/2),0,0,256,144);
     }
-    if (intro || opening) stock(false, intro ? f : 120, opening ? f : 0);
-    if (intro || opening || throwing) stock(true, intro ? f : 120, throwing ? f : 0);
+    if (intro || opening) stock(false, intro ? f : 120, opening ? f : 0, state.view.rival.members.length);
+    if (intro || opening || throwing) stock(true, intro ? f : 120, throwing ? f : 0, state.view.player.members.length);
   }
 
   function compactMoves(state) {
@@ -437,7 +480,8 @@ export function makeRenderer(canvas, graphics, touch) {
     if (command && image) {
       if (icon) lower.drawImage(icon,0,step*32,32,32,76,64,32,32);
       if (player.members.filter(m => m.hp).length === 2) lower.drawImage(image,5,6,14,14,24,7,13,13);
-      if (state.view.rival.members.filter(m => m.hp).length === 2) lower.drawImage(image,240,3,13,13,228,3,13,13);
+      const remaining = state.view.rival.members.filter(m => m.hp).length;
+      for (let i = 1; i < remaining; i++) lower.drawImage(image,240,3,13,13,240-12*i,3,13,13);
     } else if (command) {
       for (const option of state.choices) {
         const [x, y, w, h] = touchBounds(option.action);
@@ -481,11 +525,23 @@ export function makeRenderer(canvas, graphics, touch) {
   }
 
   function drawScene(state, now) {
+    if (state.returnFrame != null) {
+      if (state.league) state.league.draw(ctx, sprites, now);
+      else drawRoute(state, now);
+      fadeBand(ctx, 0, 192, exitDarkness(state.returnFrame), false);
+      return;
+    }
     if (["field","challenge","transition","talk"].includes(state.mode)) return field(state, now);
     const frame = frameAt(now, state.plan?.start ?? state.startedAt);
     if (state.mode === "exit") {
       ctx.putImageData(state.exitView, 0, 0);
-      dim(frame/15);
+      const darkness = exitDarkness(frame);
+      if (darkness) fadeBand(ctx, 0, 192, darkness, false, false);
+      if (state.dual && lower) {
+        if (graphics.touchIdle) lower.drawImage(graphics.touchIdle, 0, 0);
+        else rect(lower, "#edfdd5", 0, 0, 256, 192);
+        if (darkness) fadeBand(lower, 0, 192, darkness, false, false);
+      }
       return;
     }
     stage(state, frame, now);
@@ -494,7 +550,9 @@ export function makeRenderer(canvas, graphics, touch) {
     if (state.dialogue) dialogue(state, now);
     if (state.mode === "intro") {
       const step = 2 * Math.floor(frame/2);
-      if (step < 14) fadeBand(ctx, 0, 144, 14-step, true);
+      const firstRoom = state.league && graphics.sky === graphics["stage.0"];
+      if (step < 14 || firstRoom) fadeBand(ctx, 0, 144, Math.max(0, 14-step), true);
+      if (firstRoom && step < 100) atlasFrame(ctx,graphics.studentStreaks,step/2,0,0,256,144);
       if (step < 44) rect(ctx, "#000", 0,144,256,48);
       else if (step < 58) fadeBand(ctx, 144, 48, 58-step, false);
     }
@@ -502,6 +560,7 @@ export function makeRenderer(canvas, graphics, touch) {
 
   return function render(state, now) {
     drawScene(state, now);
+    if (state.returnFrame != null) return;
     const panel = state.league?.panel;
     if (!panel) return;
     if (panel.winners) {

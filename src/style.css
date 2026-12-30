@@ -204,3 +204,29 @@ dialog { scroll-padding-bottom: 66px; }
 [data-league] .game-shell { min-width: 0; }
 [data-league] .sound[hidden] { display: none; }
 
+#student-team { padding: 18px; max-height: 90svh; }
+#student-team header, #student-team section, #student-team nav { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+#student-team nav { margin-top: 16px; display: grid; grid-template-columns: repeat(4, 1fr); }
+#student-team nav button { padding: 5px; justify-content: center; }
+#student-team [aria-pressed=true] { background: #384961; border-color: #ffca56; color: #fff; }
+#student-team img { width: 32px; height: 32px; object-fit: cover; object-position: top; image-rendering: pixelated; }
+#student-team section { display: grid; grid-template-columns: 46% 1fr; background: #212b3b; margin-top: 12px; border-radius: 4px; min-height: 160px; }
+#student-team canvas { width: min(100%, 160px); justify-self: center; }
+#student-team canvas[hidden] { display: none; }
+#student-team canvas[width="256"] { width: min(100%, 256px); }
+#student-team h3 { font-size: 17px; margin: 0; }
+#student-team p { font-size: 13px; color: #cddbea; }
+#student-team section button { display: inline-flex; margin-right: 6px; }
+#student-team ol { margin: 0; padding: 0; }
+#student-team li { display: grid; grid-template-columns: auto 1fr; gap: 6px; padding: 13px 4px; font-size: 13px; color: #cddbea; line-height: 1.5; }
+#student-team li + li { border-top: 1px solid #394051; }
+#student-team li button { color: #fff; font: inherit; font-weight: bold; font-size: 15px; background: none; padding: 0; border: none; cursor: pointer; text-align: left; }
+#student-team li button:hover, #student-team li button:focus-visible { color: #ffca56; }
+#student-team li span { text-align: right; color: #ffd678; }
+#student-team li div { grid-column: 1 / -1; }
+@media (max-width: 560px) {
+  #student-team nav { grid-template-columns: repeat(2, 1fr); }
+  #student-team li { display: flex; flex-direction: column; }
+  #student-team li span { text-align: left; }
+}
+

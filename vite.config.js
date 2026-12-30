@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { leagueTemplate } from "./scripts/league-template.mjs";
 import { defineConfig } from "vite";
 
 export default defineConfig({
@@ -8,9 +8,10 @@ export default defineConfig({
     configureServer(server) {
       // Use live source in development even when the offline build is present.
       server.middlewares.use(async (request, response, next) => {
-        if (!["/", "/index.html"].includes(request.url?.split("?")[0])) return next();
+        const path = request.url?.split("?")[0];
+        if (!["/", "/index.html", "/top-student.html"].includes(path)) return next();
         try {
-          const template = await readFile("src/league.html.template", "utf8");
+          const template = await leagueTemplate(path === "/top-student.html");
           const html = await server.transformIndexHtml("/index.html", template);
           response.setHeader("Content-Type", "text/html; charset=utf-8");
           response.end(html);

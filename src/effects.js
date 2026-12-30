@@ -1,6 +1,7 @@
 import { clamp, poseAt } from "./battleTiming.js";
 import data from "./battle-assets.json" with { type: "json" };
 import { picture, rect } from "./pixel.js";
+import { studentEffects, drawStudentMove } from "./studentEffects.js";
 
 const PI = Math.PI;
 const TAU = PI * 2;
@@ -66,6 +67,16 @@ export function encounter(ctx, graphics, frame) {
 export function motion(move, attacker, f) {
   const pose = { x: 0, y: 0, flash: 0, tint: "#fff" };
   if (!move || f < 0) return pose;
+  const custom = studentEffects[move];
+  if (custom) {
+    if (attacker && f < 10) {
+      pose.y = -Math.round(4 * Math.sin(f * PI/10));
+      pose.flash = .35 * Math.sin(f * PI/10);
+    } else if (!attacker && !custom.self && f >= custom.impact && f < custom.impact + 8) {
+      pose.x = f % 4 < 2 ? 3 : -3;
+    }
+    return pose;
+  }
   if (attacker) {
     if (move === "tackle") {
       const t = clamp(Math.min((f+1)/2, (5-f)/2));
@@ -155,6 +166,7 @@ export function makeEffects(ctx, graphics) {
     const self = side === "player";
     const [ax,ay,x,y] = self ? [64,108,192,64] : [192,64,64,108];
     const dir = self ? 1 : -1;
+    if (studentEffects[name]) return drawStudentMove(ctx, name, f, ax, ay, x, y, particle, burst);
     if (name === "scratch") {
       particle("scratch1", x, y, 58, 64, dir*.36, f < 6 ? "#fff78c" : "#fff", clamp((14-f)/5));
     } else if (name === "wing") {

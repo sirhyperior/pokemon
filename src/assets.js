@@ -35,9 +35,16 @@ export async function loadAssets(league = false) {
     const pack = await read(new URL("league/manifest.json", base)).then(response => response.json());
     for (const type of ["graphics", "audio"]) Object.assign(manifest[type], pack[type]);
     manifest.league = pack;
+    if (document.body.hasAttribute("data-top-student")) {
+      const extra = await read(new URL("custom/topStudent.json", base)).then(response => response.json());
+      const native = await read(new URL("platinum/student-moves.json", base)).then(response => response.json());
+      for (const type of ["graphics", "audio"]) Object.assign(manifest[type], extra[type], native[type]);
+      pack.layers = native.layers;
+    }
   }
   const resolve = inline ? (value) => value : assetUrl;
   const graphics = Object.create(null);
+  graphics.moveLayers = manifest.league?.layers;
   const audio = Object.create(null);
 
   await Promise.all(Object.entries(manifest?.graphics ?? {}).map(async ([id, path]) => {

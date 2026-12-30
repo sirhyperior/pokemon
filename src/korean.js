@@ -33,6 +33,8 @@ export function sideMessage(templates, side, name) {
 }
 
 export function attackMessage(side, user, id, move) {
+  // Bank 0, move 89 uses the additional 공격 suffix.
+  if (id === "earthquake") return sideMessage(ko.attacks.wing, side, user).replace(ko.moves.wing, move.name);
   const key = ko.moves[id] === move.name ? id : Object.keys(ko.moves).find(k => ko.moves[k] === move.name);
   const template = ko.attacks[key] ?? ko.customAttack;
   return sideMessage(template, side, user).replace("{move}", () => move.name);

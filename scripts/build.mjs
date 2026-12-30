@@ -1,18 +1,27 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { build } from "vite";
+import { leagueTemplate } from "./league-template.mjs";
 
-const target = "index.html";
+const student = process.argv.includes("--student");
+const target = student ? "top-student.html" : "index.html";
 const assetRoot = resolve("public/assets");
 const manifest = JSON.parse(await readFile(resolve(assetRoot, "manifest.json"), "utf8"));
 const pack = JSON.parse(await readFile(resolve(assetRoot, "league/manifest.json"), "utf8"));
+const template = await leagueTemplate(student);
+if (template.includes("data-top-student")) {
+  const extra = JSON.parse(await readFile(resolve(assetRoot, "custom/topStudent.json"), "utf8"));
+  const native = JSON.parse(await readFile(resolve(assetRoot, "platinum/student-moves.json"), "utf8"));
+  for (const type of ["graphics", "audio"]) Object.assign(pack[type], extra[type], native[type]);
+  pack.layers = native.layers;
+}
 const mime = {
   ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
   ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".m4a": "audio/mp4",
 };
 const included = {
   graphics: {}, audio: {},
-  league: { maps: pack.maps, loops: pack.loops, species: pack.species },
+  league: { maps: pack.maps, loops: pack.loops, species: pack.species, layers: pack.layers },
 };
 
 for (const type of ["graphics", "audio"]) {
@@ -26,7 +35,6 @@ for (const type of ["graphics", "audio"]) {
   }
 }
 
-const template = await readFile("src/league.html.template", "utf8");
 const [, entry] = template.match(/<script type="module" src="([^"]+)"><\/script>/) ?? [];
 if (!entry) throw new Error("The development template needs a module entry point.");
 

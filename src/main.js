@@ -7,7 +7,7 @@ import { loadAssets } from "./assets.js";
 import { createAudio } from "./audio.js";
 import { createBattle } from "./battle.js";
 import { canWalk, directions, facesTrainer, HEIGHT, moves, route, spawn, trainer, WALK_MS, WIDTH } from "./data.js";
-import { active, displayedHp, frameAt, INTRO_DURATION, INTRO_FRAMES, introSounds, playDue, timeline, TRANSITION_FRAMES, VICTORY_REPLY_FRAME } from "./battleTiming.js";
+import { active, battlePageDue, displayedHp, EXIT_DURATION, FIELD_REVEAL, frameAt, INTRO_FRAMES, introSounds, playDue, timeline, TRANSITION_FRAMES } from "./battleTiming.js";
 import { advanceDialogue, dialogueFrame, FRAME_MS, makeDialogue } from "./dialogue.js";
 import { makeRenderer } from "./render.js";
 import { cardBounds, nextChoice, touchBounds } from "./menu.js";
@@ -205,7 +205,7 @@ function show(mode, message, speaker = "") {
   state.plan = null;
   if (mode === "intro") {
     state.dialogue.started += INTRO_FRAMES * FRAME_MS;
-    state.plan = { start: state.startedAt, sounds: introSounds() };
+    state.plan = { start: state.startedAt, duration: 96, sounds: introSounds(state.view.rival.members.length) };
   }
   state.speaker = speaker;
   state.choices = menuChoices();
@@ -288,7 +288,8 @@ function showNextEvent() {
     return;
   }
   show("events", event.text);
-  const plan = timeline(event, state.previousView, state.dialogue);
+  const firstRoom = assets.graphics.sky === assets.graphics["stage.0"];
+  const plan = timeline(event, state.previousView, state.dialogue, firstRoom ? assets.graphics.moveLayers : null);
   // The impact is audible two refreshes before the first damage blink.
   const hit = events[0];
   if (plan.move === "tackle" && hit?.animation === "hit") {
@@ -323,14 +324,18 @@ function returnToTrail() {
 }
 
 function confirm() {
+  if (state.returnFrame != null || state.mode === "exit") return;
   const now = performance.now();
+  if (state.mode === "intro" && frameAt(now, state.plan.start) < state.plan.duration) {
+    if (now >= state.dialogue.started) state.dialogue.revealed = true;
+    return;
+  }
   if (state.mode === "events") {
     const { plan, dialogue } = state;
     if (now < dialogue.started) return;
     if (!dialogueFrame(dialogue, now).complete) {
       dialogue.revealed = true;
       if (plan.before) plan.start = Math.min(plan.start, now);
-      else if (state.event.animation !== "enter") plan.duration = Math.min(plan.duration, frameAt(now, plan.start) + 20);
       return;
     }
     if (frameAt(now, plan.start) < plan.duration) return;
@@ -375,6 +380,7 @@ function confirm() {
   } else if (state.mode === "result") {
     state.exitView = canvas.getContext("2d").getImageData(0, 0, WIDTH, HEIGHT);
     show("exit");
+    state.exitStart = state.startedAt;
   } else if (state.mode === "notice") {
     show("command");
   } else {
@@ -411,7 +417,8 @@ function select(facing) {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (editor?.dialog.open) return;
+  if (state.returnFrame != null || state.mode === "exit") return;
+  if (editor?.dialog.open || document.querySelector("#student-team[open]")) return;
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const facing = keys[event.code];
   if (league && (league.busy || ["KeyQ", "KeyB"].includes(event.code))) {
@@ -477,23 +484,31 @@ function tick(now) {
   const age = frameAt(now, state.startedAt);
   if (state.mode === "transition" && age >= (league ? 0 : 20)) audio.scene(league?.battleTrack ?? "battle");
   if (state.mode === "transition" && age >= (league?.transitionFrames ?? TRANSITION_FRAMES)) beginBattle();
-  if (state.mode === "exit" && age >= 16) {
+  if (state.mode === "exit" && age >= FIELD_REVEAL) {
     state.exitView = null;
     returnToTrail();
-    state.fadeIn = true;
+    state.fadeIn = false;
+    if (state.dialogue) state.dialogue.started = state.exitStart + EXIT_DURATION * FRAME_MS;
+  }
+  if (state.exitStart != null && state.mode !== "exit") {
+    state.returnFrame = frameAt(now, state.exitStart);
+    if (state.returnFrame > EXIT_DURATION) {
+      state.returnFrame = null;
+      state.exitStart = null;
+    }
   }
   if (state.fadeIn && (state.mode !== "field" || frameAt(now, state.startedAt) >= 12)) state.fadeIn = false;
-  if (state.mode === "intro" && age >= INTRO_DURATION) confirm();
-  if (state.mode === "result" && state.view.result === "win" &&
-      state.dialogue.page === 0 && state.dialogue.pages.length === 2 &&
-      age >= VICTORY_REPLY_FRAME && dialogueFrame(state.dialogue, now).complete) {
-    advanceDialogue(state.dialogue, now - FRAME_MS);
-    announcePage();
-  }
   if (state.plan) {
     const frame = frameAt(now, state.plan.start);
     playDue(state.plan.sounds, frame, audio);
-    if (state.mode === "events" && frame >= state.plan.duration && state.dialogue.pages.length === 1) showNextEvent();
+  }
+  if (battlePageDue(state, now)) {
+    if (state.dialogue.page + 1 < state.dialogue.pages.length) {
+      advanceDialogue(state.dialogue, now);
+      announcePage();
+    } else {
+      confirm();
+    }
   }
   if (state.view && !state.view.result) {
     const hp = displayedHp(state, "player", state.plan ? frameAt(now, state.plan.start) : 0);

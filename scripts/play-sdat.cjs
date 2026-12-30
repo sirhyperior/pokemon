@@ -11,7 +11,8 @@ for(const name of process.argv.slice(2)) {
   const playback = new Controller(rate, sdat, id);
   const output = new WavEncoder(rate,16);
   const fx = name.startsWith('SEQ_SE_');
-  let end = rate*(fx?3:240), clock = 0, peak = 0;
+  const seconds = name === "SEQ_SE_DP_W089" ? 8 : fx ? 3 : 240;
+  let end = rate * seconds, clock = 0, peak = 0;
   const loops = [];
   for(let i=0;i<end;i++) {
     clock += 33513982;

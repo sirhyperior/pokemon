@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "node scripts/build.mjs",
+    "build:student": "node scripts/build.mjs --student",
     "build:league": "node scripts/build.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test",
+    "test:student": "node scripts/capture-league-browser.mjs --student",
     "test:browser": "node scripts/capture-league-browser.mjs"
   },
   "devDependencies": {

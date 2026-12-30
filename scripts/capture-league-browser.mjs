@@ -7,6 +7,9 @@ import { copyFile, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkStudent } from "./check-student.mjs";
+
+const student = process.argv.includes("--student");
 
 const temp = await mkdtemp(path.join(tmpdir(), "league-capture-"));
 const release = path.join(temp, "Standalone game");
@@ -55,7 +58,7 @@ async function js(expression) {
 
 try {
   await mkdir(release);
-  await copyFile("index.html", path.join(release, "index.html"));
+  await copyFile(student ? "top-student.html" : "index.html", path.join(release, "index.html"));
   await mkdir(".tools", { recursive: true });
   browser = spawn(process.env.CHROME_PATH || "C:/Program Files/Google/Chrome/Application/chrome.exe", [
     "--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0",
@@ -109,6 +112,16 @@ try {
    await mkdir(".tools/desmume/webLeague/"+id,{recursive:true});
    for (let f=0;f<frames.length;f++) await writeFile(".tools/desmume/webLeague/"+id+"/"+String(2*f).padStart(5,"0")+".png",Buffer.from(frames[f],"base64"));
   }
+  if (student) await checkStudent(js, go, cdp);
+  else await checkLeague(go, saveSequence);
+  assert.deepEqual(requests.filter(url => /^https?:/.test(url)), []);
+  assert.deepEqual(errors, []);
+} finally {
+  socket?.close();
+  browser?.kill();
+}
+
+async function checkLeague(go, saveSequence) {
   await go(".","clobby");
   // Walk a two-tile square. Verify the actual opaque sprite pixels, not
   // just the frame number, so repeated standing poses fail the check.
@@ -198,9 +211,4 @@ try {
   await js("document.querySelector('#layout').click(); advance(1000)");
   const url=await js("document.querySelector('#touch').toDataURL()");
   await writeFile(".tools/ctouch.png",Buffer.from(url.split(",")[1],"base64"));
-  assert.deepEqual(requests.filter(url => /^https?:/.test(url)), []);
-  assert.deepEqual(errors, []);
-} finally {
-  socket?.close();
-  browser?.kill();
 }

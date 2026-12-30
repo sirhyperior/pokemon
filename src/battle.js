@@ -1,5 +1,6 @@
 import { attackMessage, formatMessage, ko, sendOut, sideMessage, trainerMessage } from "./korean.js";
-import { moves, species, teams, trainer, typeMatchups } from "./data.js";
+import { moves, species, teams, trainer } from "./data.js";
+import { clearVolatile, cure, damage, effectiveness, magnitude, rivalReplacement, statusMessage } from "./battleRules.js";
 
 import { applyMedicine, medicines } from "./medicine.js";
 
@@ -57,38 +58,127 @@ export function createBattle(random = Math.random, savedParty) {
     report(text, "enter", side, member.cry ?? member.sprite);
   }
 
+  function status(key, side) {
+    return statusMessage(key, side, active(side));
+  }
+
+  function hurt(side, amount, text, cue = "hit") {
+    const member = active(side);
+    member.hp = Math.max(0, member.hp - amount);
+    report(text, "hit", side, cue);
+    if (!member.hp) {
+      cure(member);
+      report(sideMessage(ko.battle.faint, side, member.name), "faint", side, "faint");
+    }
+  }
+
+  function canAct(side) {
+    const mon = active(side);
+    if (mon.recharge) {
+      delete mon.recharge;
+      report(status("recharge", side));
+      return false;
+    }
+    if (mon.sleep) {
+      report(status("asleep", side));
+      return false;
+    }
+    if (mon.confusion) {
+      report(status("confused", side));
+      const selfHit = random() < .5;
+      if (selfHit) hurt(side, damage(mon, mon, 40, null, random()), "영문도 모른 채\n자신을 공격했다!");
+      if (mon.hp) {
+        mon.confusion--;
+        if (!mon.confusion) report(status("clear", side));
+      }
+      return !selfHit;
+    }
+    return true;
+  }
+
+  function endTurn(side) {
+    const mon = active(side);
+    if (!mon.hp) return;
+    if (mon.poison) hurt(side, Math.max(1, Math.floor(mon.maxHp / 8)), status("poisoned", side), "weak");
+    if (mon.sleep) {
+      if (mon.hp < mon.maxHp) {
+        mon.hp = Math.min(mon.maxHp, mon.hp + 20);
+        report(status("heal", side), "heal", side, "heal");
+      }
+      mon.sleep--;
+      if (!mon.sleep) report(status("awake", side));
+    }
+  }
+
   function attack(side, id) {
+    if (!canAct(side)) return;
     const attacker = active(side);
-    const defender = active(other[side]);
+    const target = other[side];
+    const defender = active(target);
     const move = moves[id];
     const slot = attacker.moves.find((entry) => entry.id === id);
     if (slot) slot.pp -= 1;
     const action = report(attackMessage(side, attacker.name, id, move), "attack", side);
-    if (random() * 100 >= move.accuracy) {
+    if (move.accuracy != null && random() * 100 >= move.accuracy) {
       report(sideMessage(ko.battle.miss, side, attacker.name));
       return;
     }
 
-    const matchups = typeMatchups[move.type] ?? {};
-    const effectiveness = id === "struggle" ? 1 : (matchups[defender.type] ?? 1) * (matchups[defender.secondary] ?? 1);
-    if (effectiveness === 0) {
-      report(sideMessage(ko.battle.immune, other[side], defender.name));
+    const type = id === "struggle" ? null : move.type;
+    const multiplier = type && move.power ? effectiveness(type, defender) : 1;
+    if (!multiplier) {
+      report(sideMessage(ko.battle.immune, target, defender.name));
       return;
     }
+    action.sourceMove = id;
     action.moveId = move.animation ?? id;
     action.type = move.type;
-    const affinity = id !== "struggle" && [attacker.type, attacker.secondary].includes(move.type) ? 1.5 : 1;
-    const base = 2 + Math.floor((Math.floor(2 * attacker.level / 5) + 2) * move.power * attacker.attack / (50 * defender.defense));
-    const damage = Math.max(1, Math.floor(base * affinity * effectiveness * (0.85 + random() * 0.15)));
-    defender.hp = Math.max(0, defender.hp - damage);
-    const effectText = effectiveness > 1 ? ko.battle.strong : effectiveness < 1 ? ko.battle.weak : "";
-    report(effectText, "hit", other[side], effectiveness > 1 ? "strong" : effectiveness < 1 ? "weak" : "hit");
-    if (defender.hp === 0) report(sideMessage(ko.battle.faint, other[side], defender.name), "faint", other[side], "faint");
-
+    if (move.effect === "allNighter") {
+      const atk = attacker.attackStage ?? 0;
+      const def = attacker.defenseStage ?? 0;
+      attacker.attackStage = Math.min(6, atk + 2);
+      attacker.defenseStage = Math.max(-6, def - 1);
+      report(status(atk === 6 ? "max" : "up", side));
+      report(status(def === -6 ? "min" : "down", side));
+    } else if (move.effect === "nap") {
+      delete attacker.poison;
+      attacker.sleep = 3; // Heal on use and at the end of two sleeping turns.
+      report(status("sleep", side));
+    }
+    if (move.power) {
+      let power = move.power;
+      if (move.effect === "magnitude") {
+        const wave = magnitude(random());
+        power = wave.power;
+        action.text += "  배의 수 " + wave.rank + "!";
+      }
+      const text = multiplier > 1 ? ko.battle.strong : multiplier < 1 ? ko.battle.weak : "";
+      hurt(target, damage(attacker, defender, power, type, random()), text,
+        multiplier > 1 ? "strong" : multiplier < 1 ? "weak" : "hit");
+    }
+    if (move.effect === "confuse" && defender.hp) {
+      if (!defender.confusion) {
+        defender.confusion = 1 + Math.floor(random() * 4);
+        report(status("confuse", target));
+      } else if (!move.power) report(status("already", target));
+    }
+    if (move.effect === "poison" && defender.hp && !defender.sleep && !defender.poison &&
+        ![defender.type, defender.secondary].some(t => t === "Poison" || t === "Steel") && random() < .5) {
+      defender.poison = true;
+      report(status("poison", target));
+    }
+    if (move.effect === "cleanse") {
+      for (const fieldSide of [side, target]) {
+        const mon = active(fieldSide);
+        if (mon.sleep || mon.poison || mon.confusion) {
+          cure(mon);
+          report(status("cured", fieldSide));
+        }
+      }
+    }
+    if (move.effect === "recharge") attacker.recharge = true;
     if (id === "struggle") {
-      attacker.hp = Math.max(0, attacker.hp - Math.max(1, Math.floor(attacker.maxHp / 4)));
-      report(sideMessage(ko.battle.recoil, side, attacker.name), "hit", side, "hit");
-      if (attacker.hp === 0) report(sideMessage(ko.battle.faint, side, attacker.name), "faint", side, "faint");
+      hurt(side, Math.max(1, Math.floor(attacker.maxHp / 4)), sideMessage(ko.battle.recoil, side, attacker.name));
     }
   }
 
@@ -96,15 +186,18 @@ export function createBattle(random = Math.random, savedParty) {
     const needsPlayer = active("player").hp === 0;
     const needsRival = active("rival").hp === 0;
     const playerReserve = reserve(parties.player);
-    const rivalReserve = reserve(parties.rival);
+    const rivalReserve = needsRival ? rivalReplacement(parties.rival, active("player")) : -1;
+    if (needsPlayer) clearVolatile(active("player"));
+    if (needsRival) clearVolatile(active("rival"));
 
     if (needsPlayer && playerReserve === -1) result = "loss";
     else if (needsRival && rivalReserve === -1) result = "win";
 
     if (result) {
+      for (const member of parties.player.members) clearVolatile(member);
       phase = "result";
       report(result === "win"
-        ? [trainerMessage(ko.battle.win), trainer.defeat]
+        ? [trainerMessage(ko.battle.win), trainer.defeat].flat()
         : [formatMessage(ko.battle.loss, ko.player), formatMessage(ko.battle.blackout, ko.player)]);
       return;
     }
@@ -114,7 +207,14 @@ export function createBattle(random = Math.random, savedParty) {
   }
 
   function rivalMove() {
-    const options = usableMoves(active("rival"));
+    const mon = active("rival");
+    const usable = usableMoves(mon);
+    const useful = usable.filter(({ id }) => {
+      if (moves[id].effect === "nap") return mon.hp < mon.maxHp;
+      if (moves[id].effect === "allNighter") return mon.attackStage !== 6;
+      return true;
+    });
+    const options = useful.length ? useful : usable;
     return options.length ? options[Math.floor(random() * options.length)].id : "struggle";
   }
 
@@ -132,6 +232,7 @@ export function createBattle(random = Math.random, savedParty) {
       if (!member || member.hp === 0 || action.index === parties.player.active) return events;
       if (phase === "command") {
         report(formatMessage(ko.battle.recall, active("player").name), "recall", "player");
+        clearVolatile(active("player"));
       }
       send("player", action.index);
       if (phase === "command") attack("rival", rivalMove());
@@ -151,6 +252,10 @@ export function createBattle(random = Math.random, savedParty) {
       return events;
     }
 
+    if (phase === "command") {
+      endTurn("player");
+      endTurn("rival");
+    }
     settle();
     return events;
   }
